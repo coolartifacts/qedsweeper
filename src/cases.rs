@@ -1,6 +1,7 @@
 //! The test cases, each with its expected result. Used by `main` and by the tests.
 
 use crate::abstraction::{class_test, samples_u32};
+use crate::models::joining::Joining as J;
 use crate::models::lifecycle::Lifecycle as L;
 use crate::models::{bounds, counter, dma, irq, pages, vtimer};
 use crate::{check_invariant, check_separation, Kind, Limits, Report};
@@ -244,6 +245,63 @@ pub fn all() -> Vec<Case> {
             property: "O1a-c, O5, O6, P6",
             expected: Kind::Refuted,
             run: |l| check_invariant(&L { exec_committed: false, ..L::spec() }, L::spec_ok, l),
+        },
+        // ---- Joining networks and volumes (qed8s O9), on the design ----
+        Case {
+            name: "joining, rules of the spec",
+            layer: "orchestrator design",
+            property: "O1a-b, O9",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&J::spec(), J::spec_ok, l),
+        },
+        Case {
+            name: "joining, old O9, as it was stated",
+            layer: "orchestrator design",
+            property: "old O9: joined when check began",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&J::old_spec(), J::old_ok, l),
+        },
+        Case {
+            name: "joining, old O9 against the design",
+            layer: "orchestrator design",
+            property: "no connect after a withdrawal",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&J::old_spec(), J::spec_ok, l),
+        },
+        Case {
+            name: "joining, approval not checked for owner",
+            layer: "orchestrator design",
+            property: "O1a-b, O9",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&J { owner_check: false, ..J::spec() }, J::spec_ok, l),
+        },
+        Case {
+            name: "joining, no used-ID check",
+            layer: "orchestrator design",
+            property: "O1a-b, O9",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&J { used_check: false, ..J::spec() }, J::spec_ok, l),
+        },
+        Case {
+            name: "joining, no used-ID check, IDs reused",
+            layer: "orchestrator design",
+            property: "O1a-b, O9",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&J { used_check: false, no_id_reuse: false, ..J::spec() }, J::spec_ok, l),
+        },
+        Case {
+            name: "joining, node agent uses a cache",
+            layer: "orchestrator design",
+            property: "O1a-b, O9",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&J { fresh_read: false, ..J::spec() }, J::spec_ok, l),
+        },
+        Case {
+            name: "joining, cache with the old O9",
+            layer: "orchestrator design",
+            property: "old O9: joined when check began",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&J { fresh_read: false, ..J::old_spec() }, J::old_ok, l),
         },
         Case {
             name: "DMA, with H-smmu",

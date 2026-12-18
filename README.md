@@ -119,6 +119,29 @@ What else it shows:
 
 Limits: one object, 2 nodes, versions 0 to 2, small numbers of action and instance IDs (a cutoff for larger numbers is open); reconnects (O9), liveness (O3) and how fast a deleted pod is stopped are not checked; CPU only.
 
+## Joining networks and volumes (qed8s O9; 18 December 2026)
+
+`src/models/joining.rs`, cases 33 to 40. Owner A's running pod declares resource R (a network or a volume) of owner B. The pod may use R only while a live `UseApproval` signed by B names R and the pod. B approves and withdraws; A can delete the pod; B can delete R; the node agent connects and disconnects. The network replays signed actions at will, and the node VM may break connections. The truth about consent ("a live approval signed by B") is tracked separately from what the platform computes.
+
+**Finding, now fixed in the qed8s SPEC (decision D9).** The old O9 let a check that began before a withdrawal or deletion complete, while the design says the pod cannot be connected again after a committed withdrawal. Since 18 December 2026 a connect is a conditional log entry `Connected(p, r, n)`, accepted only if the pod is still joined, as `Started` is for O5.
+
+| Case | States | Result | Attack found |
+|---|---|---|---|
+| rules of the spec (conditional connect) | 2,126 | **Proven**, certified | |
+| old O9, as it was stated (joined when the check began) | 2,564 | Proven, certified | |
+| old O9 against the design ("not connected again after a withdrawal") | 2,564 | **Refuted** | the check begins, the pod's deletion (or B's withdrawal) commits, the check finishes and connects |
+| approval not checked for the resource's owner | 4,050 | Refuted | A approves the use of B's resource itself |
+| no used-ID check | 2,126 | **Proven**, certified | |
+| no used-ID check, approval IDs reused | 2,894 | Refuted | B approves and withdraws; the old approval is replayed and is live again |
+| node agent uses a cache | 3,808 | **Proven**, certified | |
+| cache, with the old O9 | 5,872 | Refuted | the cache says "joined"; the deletion commits; the connect uses the cache |
+
+Full output: `joining-results.txt` (`qedsweeper --only joining`). At a larger size (5 action IDs, 3 approval IDs; up to 1.4 million states; run before the SPEC change) all verdicts are the same.
+
+What it shows:
+- **The same race as for starts**, and the same fix; with it, the node agent may also cache the state.
+- **The used-ID check is not needed here:** every approval action has a state guard (a never-reused ID, a live object). Only together with reused approval IDs does a replay bring a withdrawn approval back.
+
 ## GPU version (17 December 2026)
 
 The page model, packed into one 32-bit number per state (`src/packed.rs`), with the same step function in CUDA (`gpu/pages.cu`). The property: no physical page is mapped into two slots. The search runs entirely on the card: a bit array with one bit per possible state (512 MB for 32 bits), and one kernel launch per command over the whole frontier.
