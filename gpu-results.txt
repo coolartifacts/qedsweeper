@@ -1,0 +1,18 @@
+GPU: NVIDIA GeForce RTX 2070 SUPER, 40 multiprocessors. CPU: 16 threads. Capacity: 100000000 states.
+
+case                                   bits cmds expected   result          states levels    GPU ms    CPU ms speed-up same  certified check ms
+same as pages test case 9                16   16 Proven     Proven            3344     13        92       413     4.5x yes   yes              0
+2 pods x 3 slots, 6 pages, 1 bit         24   24 Proven     Proven          852928     19         3       579   186.1x yes   yes             38
+2 pods x 3 slots, 6 pages, 2 bits        30   36 Proven     Proven        54587392     19       456      9126    20.0x yes   yes           5402
+3 pods x 2 slots, 6 pages, 2 bits        30   36 Proven     Proven        54587392     19       452      9114    20.1x yes   yes           5505
+same, allocator checks own pod only      30   36 Refuted    Refuted             43      2         5       411    73.0x yes   -                -
+2 pods x 3 slots, 7 pages, 2 bits        32   36 Proven     Proven        54587392     19       459      9168    19.9x yes   yes           5406
+2 pods x 3 slots, 6 pages, 2 bits, cap 20M   30   36 Undecided  Undecided     20000000     12       178      3557    20.0x yes   -                -
+3 pods x 3 slots, 7 pages, 1 bit         34   36 Undecided  Undecided  a state needs 34 bits, more than 32
+
+Counterexample, same, allocator checks own pod only:
+    start          -> A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(B,0)       -> A:[-,-] B:[p0,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(A,0)       -> A:[p0,-] B:[p0,-] C:[-,-] data:[0,0,0,0,0,0]
+
+0 unexpected

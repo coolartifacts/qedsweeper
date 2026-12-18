@@ -1,0 +1,197 @@
+//! The test cases, each with its expected result. Used by `main` and by the tests.
+
+use crate::abstraction::{class_test, samples_u32};
+use crate::models::{bounds, counter, dma, irq, pages, vtimer};
+use crate::{check_invariant, check_separation, Kind, Limits, Report};
+
+pub struct Case {
+    pub name: &'static str,
+    pub layer: &'static str,
+    pub property: &'static str,
+    pub expected: Kind,
+    pub run: fn(&Limits) -> Report,
+}
+
+pub fn all() -> Vec<Case> {
+    vec![
+        // ---- Trivial Rust functions ----
+        Case {
+            name: "counter, saturating",
+            layer: "single function",
+            property: "never above 200",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&counter::Counter { inc: counter::inc_saturating }, |x| *x <= counter::LIMIT, l),
+        },
+        Case {
+            name: "counter, wrapping",
+            layer: "single function",
+            property: "never above 200",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&counter::Counter { inc: counter::inc_wrapping }, |x| *x <= counter::LIMIT, l),
+        },
+        Case {
+            name: "32-bit counter",
+            layer: "single function",
+            property: "never reaches the maximum (true)",
+            expected: Kind::Undecided,
+            run: |l| check_invariant(&counter::Wide, |x| *x < u32::MAX, l),
+        },
+        // ---- Values in classes ----
+        Case {
+            name: "read, every index value",
+            layer: "single function",
+            property: "never panics (true)",
+            expected: Kind::Undecided,
+            run: |l| check_invariant(&bounds::Concrete { read: bounds::read_checked }, |o| *o != bounds::Outcome::Panicked, l),
+        },
+        Case {
+            name: "read, right classes",
+            layer: "single function",
+            property: "never panics",
+            expected: Kind::Proven,
+            run: |l| with_classes(bounds::read_checked, bounds::class_exact, bounds::rep_exact, l),
+        },
+        Case {
+            name: "read off by one, right classes",
+            layer: "single function",
+            property: "never panics",
+            expected: Kind::Refuted,
+            run: |l| with_classes(bounds::read_off_by_one, bounds::class_exact, bounds::rep_exact, l),
+        },
+        Case {
+            name: "read, classes too coarse",
+            layer: "single function",
+            property: "never panics (true)",
+            expected: Kind::Undecided,
+            run: |l| with_classes(bounds::read_checked, bounds::class_too_coarse, bounds::rep_too_coarse, l),
+        },
+        Case {
+            name: "read off by one, classes too coarse",
+            layer: "single function",
+            property: "never panics",
+            expected: Kind::Refuted,
+            run: |l| with_classes(bounds::read_off_by_one, bounds::class_too_coarse, bounds::rep_too_coarse, l),
+        },
+        // ---- Layer L2: VM manager ----
+        Case {
+            name: "pages: wipe, fixed memory per pod",
+            layer: "L2 VM manager (P4)",
+            property: "pods separated",
+            expected: Kind::Proven,
+            run: |l| check_separation(&pages::Pages { physical: 4, wipe: true }, l),
+        },
+        Case {
+            name: "pages: no wipe",
+            layer: "L2 VM manager (P4)",
+            property: "pods separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&pages::Pages { physical: 4, wipe: false }, l),
+        },
+        Case {
+            name: "pages: wipe, shared memory",
+            layer: "L2 VM manager (P4)",
+            property: "pods separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&pages::Pages { physical: 3, wipe: true }, l),
+        },
+        // ---- Layer L2 on hypotheses from layer L1 ----
+        Case {
+            name: "timer, with H-timer",
+            layer: "L2 on L1 hypothesis",
+            property: "VMs separated",
+            expected: Kind::Proven,
+            run: |l| check_separation(&vtimer::VTimer { timer_off_on_switch: true }, l),
+        },
+        Case {
+            name: "timer, without H-timer",
+            layer: "L2 on L1 hypothesis",
+            property: "VMs separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&vtimer::VTimer { timer_off_on_switch: false }, l),
+        },
+        // ---- Interrupts of three VMs on one core (qed8s OP1) ----
+        Case {
+            name: "interrupts, all rules",
+            layer: "L2 on L1 hypotheses",
+            property: "VMs and driver separated",
+            expected: Kind::Proven,
+            run: |l| check_separation(&irq::Irq::all_rules(), l),
+        },
+        Case {
+            name: "interrupts, without H-timer",
+            layer: "L2 on L1 hypotheses",
+            property: "VMs and driver separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&irq::Irq { timer_switch: false, ..irq::Irq::all_rules() }, l),
+        },
+        Case {
+            name: "interrupts, without H-mask",
+            layer: "L2 on L1 hypotheses",
+            property: "VMs and driver separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&irq::Irq { mask_switch: false, ..irq::Irq::all_rules() }, l),
+        },
+        Case {
+            name: "interrupts, without H-lr",
+            layer: "L2 on L1 hypotheses",
+            property: "VMs and driver separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&irq::Irq { lr_switch: false, ..irq::Irq::all_rules() }, l),
+        },
+        Case {
+            name: "interrupts, device irq at any time",
+            layer: "L2 on L1 hypotheses",
+            property: "VMs and driver separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&irq::Irq { only_running: false, ..irq::Irq::all_rules() }, l),
+        },
+        Case {
+            name: "DMA, with H-smmu",
+            layer: "L2 on L1 hypothesis",
+            property: "pod and driver separated",
+            expected: Kind::Proven,
+            run: |l| check_separation(&dma::Dma { smmu: true }, l),
+        },
+        Case {
+            name: "DMA, without H-smmu",
+            layer: "L2 on L1 hypothesis",
+            property: "pod and driver separated",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&dma::Dma { smmu: false }, l),
+        },
+    ]
+}
+
+/// Checks the model with classes, then tests the classes on boundary and random values
+/// (condition 1). A sample that breaks the property itself is a counterexample.
+pub fn with_classes(
+    read: bounds::ReadFn,
+    class_of: fn(u32) -> bounds::Class,
+    representative: fn(bounds::Class) -> u32,
+    l: &Limits,
+) -> Report {
+    let model = bounds::Classes { read, class_of, representative };
+    let mut rep = check_invariant(&model, |o| *o != bounds::Outcome::Panicked, l);
+    if rep.kind == Kind::Refuted {
+        return rep;
+    }
+    let samples = samples_u32(&[bounds::LEN as u32], 10_000, 0x5eed);
+    if let Some(&i) = samples.iter().find(|&&i| bounds::outcome(read, i) == bounds::Outcome::Panicked) {
+        rep.kind = Kind::Refuted;
+        rep.certified = None;
+        rep.detail = format!("the class test found a value that breaks the property: index {i}");
+        rep.trace = vec![format!("read({i})  ->  Panicked")];
+        return rep;
+    }
+    match class_test(&samples, class_of, |i| bounds::outcome(read, i), |k| bounds::outcome(read, representative(*k))) {
+        Err(e) => {
+            rep.kind = Kind::Undecided;
+            rep.certified = None;
+            rep.detail = format!("the classes are not right: {e}");
+        }
+        Ok(n) => {
+            rep.detail = format!("for the classes; class test passed on {n} values (condition 1 still to be proven)");
+        }
+    }
+    rep
+}

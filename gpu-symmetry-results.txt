@@ -1,0 +1,36 @@
+GPU: NVIDIA GeForce RTX 2070 SUPER, 40 multiprocessors. CPU: 16 threads. Capacity: 100000000 states, 100000000 pairs.
+
+
+Symmetry: one standard form per group of states that differ only by names of pods and slots
+
+case                                         expected   result            full  full ms     reduced  red. ms  factor expands  same  certified sym test 
+invariant: 2 pods x 3 slots, 6 pages, 2 bits Proven     Proven        54587392      553     1196032       14   45.6x yes      yes   yes       passed   
+invariant: 3 pods x 2 slots, 6 pages, 2 bits Proven     Proven        54587392      442     1462272       16   37.3x yes      yes   yes       passed   
+invariant: same, allocator checks own pod    Refuted    Refuted             43        1           7        4    6.1x -        yes   -         passed   
+separation: 2 pods x 3 slots, 6 pages, wipe  Proven     Proven         8348960      133      365232       17   22.9x yes      yes   yes       passed   
+separation: 3 pods x 2 slots, 6 pages, wipe  Proven     Proven         2566912       47      203680       14   12.6x yes      yes   yes       passed   
+separation: 3 pods x 2 slots, 5 pages, wipe  Refuted    Refuted          16430        8        1425        9   11.5x -        yes   -         passed   
+separation: 3 pods x 2 slots, 6 pages, 2 bits Proven     Proven       100000000     1924    26211328      542    3.8x -        yes   yes       passed   
+
+Replayed without renaming, invariant: same, allocator checks own pod:
+    start          -> A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(A,0)       -> A:[p0,-] B:[-,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(B,0)       -> A:[p0,-] B:[p0,-] C:[-,-] data:[0,0,0,0,0,0]
+
+Replayed without renaming, separation: 3 pods x 2 slots, 5 pages, wipe:
+    start                      first: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+                               second: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(B,0) (first only)      first: A:[-,-] B:[p0,-] C:[-,-] data:[0,0,0,0,0]
+                               second: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(C,0) (first only)      first: A:[-,-] B:[p0,-] C:[p1,-] data:[0,0,0,0,0]
+                               second: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(C,1) (first only)      first: A:[-,-] B:[p0,-] C:[p1,p2] data:[0,0,0,0,0]
+                               second: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(A,0) (both)            first: A:[p3,-] B:[p0,-] C:[p1,p2] data:[0,0,0,0,0]
+                               second: A:[p0,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(B,1) (first only)      first: A:[p3,-] B:[p0,p4] C:[p1,p2] data:[0,0,0,0,0]
+                               second: A:[p0,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(A,1) (both)            first: A:[p3,-] B:[p0,p4] C:[p1,p2] data:[0,0,0,0,0]
+                               second: A:[p0,p1] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+
+0 unexpected

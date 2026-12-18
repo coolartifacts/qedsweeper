@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 430" width="940" height="430" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">One level of the GPU sweep</title>
+<desc id="d">The frontier of new states is processed by one kernel per command. Each thread takes one state, applies the command, and tries to mark the result as seen. Only the first thread to mark a state appends it to the next frontier.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
+<rect x="0.5" y="0.5" width="939" height="429" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<rect x="30" y="40" width="170" height="300" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="115.0" y="132.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">Frontier</text>
+<text x="115.0" y="151.0" font-size="13" fill="#17345c" text-anchor="middle">states found in</text>
+<text x="115.0" y="170.0" font-size="13" fill="#17345c" text-anchor="middle">the last level</text>
+<text x="115.0" y="189.0" font-size="13" fill="#17345c" text-anchor="middle"></text>
+<text x="115.0" y="208.0" font-size="13" fill="#17345c" text-anchor="middle">s1  s2  s3 ...</text>
+<text x="115.0" y="227.0" font-size="13" fill="#17345c" text-anchor="middle"></text>
+<text x="115.0" y="246.0" font-size="13" fill="#17345c" text-anchor="middle">(one thread</text>
+<text x="115.0" y="265.0" font-size="13" fill="#17345c" text-anchor="middle">per state)</text>
+<rect x="260" y="50" width="170" height="56" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="345.0" y="65.0" font-size="14" fill="#2f323a" text-anchor="middle" font-weight="600">kernel: Map</text>
+<text x="345.0" y="84.0" font-size="13" fill="#2f323a" text-anchor="middle">same command,</text>
+<text x="345.0" y="103.0" font-size="13" fill="#2f323a" text-anchor="middle">all states at once</text>
+<path d="M200 190 L258 78" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M430 78 L488 190" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="260" y="122" width="170" height="56" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="345.0" y="137.0" font-size="14" fill="#2f323a" text-anchor="middle" font-weight="600">kernel: Unmap</text>
+<text x="345.0" y="156.0" font-size="13" fill="#2f323a" text-anchor="middle">same command,</text>
+<text x="345.0" y="175.0" font-size="13" fill="#2f323a" text-anchor="middle">all states at once</text>
+<path d="M200 190 L258 150" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M430 150 L488 190" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="260" y="194" width="170" height="56" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="345.0" y="209.0" font-size="14" fill="#2f323a" text-anchor="middle" font-weight="600">kernel: Write v</text>
+<text x="345.0" y="228.0" font-size="13" fill="#2f323a" text-anchor="middle">same command,</text>
+<text x="345.0" y="247.0" font-size="13" fill="#2f323a" text-anchor="middle">all states at once</text>
+<path d="M200 190 L258 222" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M430 222 L488 190" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="260" y="266" width="170" height="56" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="345.0" y="281.0" font-size="14" fill="#2f323a" text-anchor="middle" font-weight="600">kernel: ...</text>
+<text x="345.0" y="300.0" font-size="13" fill="#2f323a" text-anchor="middle">same command,</text>
+<text x="345.0" y="319.0" font-size="13" fill="#2f323a" text-anchor="middle">all states at once</text>
+<path d="M200 190 L258 294" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M430 294 L488 190" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="490" y="110" width="200" height="160" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="590.0" y="150.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Seen set</text>
+<text x="590.0" y="169.0" font-size="13" fill="#2f323a" text-anchor="middle">bit array (states up to</text>
+<text x="590.0" y="188.0" font-size="13" fill="#2f323a" text-anchor="middle">32 bits) or hash table</text>
+<text x="590.0" y="207.0" font-size="13" fill="#2f323a" text-anchor="middle">(pairs, 64 bits),</text>
+<text x="590.0" y="226.0" font-size="13" fill="#2f323a" text-anchor="middle">marked with one</text>
+<text x="590.0" y="245.0" font-size="13" fill="#2f323a" text-anchor="middle">atomic operation</text>
+<rect x="740" y="40" width="170" height="130" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="825.0" y="92.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">Next frontier</text>
+<text x="825.0" y="111.0" font-size="13" fill="#17345c" text-anchor="middle">only states marked</text>
+<text x="825.0" y="130.0" font-size="13" fill="#17345c" text-anchor="middle">first by this thread</text>
+<rect x="740" y="210" width="170" height="130" rx="8" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.8"/>
+<text x="825.0" y="253.0" font-size="15" fill="#5c1a0c" text-anchor="middle" font-weight="600">Already seen</text>
+<text x="825.0" y="272.0" font-size="13" fill="#5c1a0c" text-anchor="middle">the branch ends here:</text>
+<text x="825.0" y="291.0" font-size="13" fill="#5c1a0c" text-anchor="middle">same state, same</text>
+<text x="825.0" y="310.0" font-size="13" fill="#5c1a0c" text-anchor="middle">standard form or class</text>
+<path d="M690 160 L738 105" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="705" y="120" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">new</text>
+<path d="M690 220 L738 275" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="705" y="262" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">seen</text>
+<text x="470" y="372" font-size="13" fill="#22252b" text-anchor="middle">Each level runs until no new state appears (Proven), a state breaks the property (bad state found),</text>
+<text x="470" y="392" font-size="13" fill="#22252b" text-anchor="middle">or the capacity is reached (Undecided). The CPU runs the same algorithm on threads, as a cross-check.</text>
+</svg>

@@ -1,0 +1,38 @@
+GPU: NVIDIA GeForce RTX 2070 SUPER, 40 multiprocessors. CPU: 16 threads. Capacity: 100000000 states, 100000000 pairs.
+
+
+Class graph: page content of any size, as classes. Properties: no page mapped twice, every free page holds 0
+
+2 pods x 2 slots, 4 pages, scrub:
+    1 class (any value)            1 states     77 ms  GPU=CPU: yes  Undecided  bad class reached in 0 steps, but not with real values: classes too coarse, refine
+    2 classes (0, not 0)        1473 states      1 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 1473 states in 10 ms; damaged: REJECTED
+    result: Proven, expected Proven
+3 pods x 2 slots, 6 pages, scrub:
+    1 class (any value)            1 states      1 ms  GPU=CPU: yes  Undecided  bad class reached in 0 steps, but not with real values: classes too coarse, refine
+    2 classes (0, not 0)      291793 states      2 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 291793 states in 10586 ms; damaged: REJECTED
+    result: Proven, expected Proven
+2 pods x 3 slots, 6 pages, scrub:
+    1 class (any value)            1 states      9 ms  GPU=CPU: yes  Undecided  bad class reached in 0 steps, but not with real values: classes too coarse, refine
+    2 classes (0, not 0)      291793 states      2 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 291793 states in 10201 ms; damaged: REJECTED
+    result: Proven, expected Proven
+3 pods x 2 slots, 6 pages, no scrub:
+    1 class (any value)            1 states     10 ms  GPU=CPU: yes  Undecided  bad class reached in 0 steps, but not with real values: classes too coarse, refine
+    2 classes (0, not 0)         230 states      1 ms  GPU=CPU: yes  Refuted    bad class reached in 3 steps; replayed with real values: property broken
+    result: Refuted, expected Refuted
+3 pods x 2 slots, 6 pages, own-pod allocator:
+    1 class (any value)            1 states      1 ms  GPU=CPU: yes  Undecided  bad class reached in 0 steps, but not with real values: classes too coarse, refine
+    2 classes (0, not 0)          31 states      1 ms  GPU=CPU: yes  Refuted    bad class reached in 2 steps; replayed with real values: property broken
+    result: Refuted, expected Refuted
+
+3 pods x 2 slots, 6 pages, no scrub, real run:
+    start                -> A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(A,0)             -> A:[p0,-] B:[-,-] C:[-,-] data:[0,0,0,0,0,0]
+    Write(A,0,1)         -> A:[p0,-] B:[-,-] C:[-,-] data:[1,0,0,0,0,0]
+    Unmap(A,0)           -> A:[-,-] B:[-,-] C:[-,-] data:[1,0,0,0,0,0]
+
+3 pods x 2 slots, 6 pages, own-pod allocator, real run:
+    start                -> A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(B,0)             -> A:[-,-] B:[p0,-] C:[-,-] data:[0,0,0,0,0,0]
+    Map(A,0)             -> A:[p0,-] B:[p0,-] C:[-,-] data:[0,0,0,0,0,0]
+
+0 unexpected

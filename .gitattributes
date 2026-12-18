@@ -1,0 +1,4 @@
+*.sh text eol=lf
+*.sml text eol=lf
+*.thy text eol=lf
+ROOT text eol=lf

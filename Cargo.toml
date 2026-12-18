@@ -1,0 +1,21 @@
+[package]
+name = "qedsweeper"
+version = "0.1.0"
+edition = "2021"
+description = "Exhaustive state sweeps on the GPU, confirmed by a checker proven in Isabelle"
+license = "Apache-2.0 OR MIT"
+publish = false
+
+[features]
+# Builds the CUDA search (needs nvcc). See build.rs.
+gpu = []
+
+[[bin]]
+name = "gpubench"
+path = "src/bin/gpubench.rs"
+required-features = ["gpu"]
+
+[dependencies]
+
+[profile.release]
+debug = false

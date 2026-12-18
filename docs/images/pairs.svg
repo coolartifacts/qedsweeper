@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 420" width="940" height="420" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">Separation as a check on pairs of runs</title>
+<desc id="d">Two runs start equal. Commands of the observing pod run in both, commands of other pods only in run 1. Separation holds if the observing pod sees the same in both runs in every reachable pair. Pairs are stored by their pattern of equal values.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
+<rect x="0.5" y="0.5" width="939" height="419" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<rect x="30" y="40" width="160" height="70" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="110.0" y="71.0" font-size="15" fill="#22252b" text-anchor="middle" font-weight="600">Start</text>
+<text x="110.0" y="90.0" font-size="13" fill="#22252b" text-anchor="middle">both runs equal</text>
+<rect x="250" y="20" width="300" height="56" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="400.0" y="44.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">Run 1</text>
+<text x="400.0" y="63.0" font-size="13" fill="#17345c" text-anchor="middle">commands of all pods</text>
+<rect x="250" y="92" width="300" height="56" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="400.0" y="116.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">Run 2</text>
+<text x="400.0" y="135.0" font-size="13" fill="#17345c" text-anchor="middle">commands of the observing pod only</text>
+<path d="M190 62 L248 48" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M190 88 L248 120" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="610" y="40" width="300" height="90" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="760.0" y="72.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Same view?</text>
+<text x="760.0" y="91.0" font-size="13" fill="#0f3d20" text-anchor="middle">what the observing pod sees:</text>
+<text x="760.0" y="110.0" font-size="13" fill="#0f3d20" text-anchor="middle">its slots and their contents</text>
+<path d="M550 48 L608 70" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M550 120 L608 100" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="30" y="200" font-size="14" fill="#22252b" text-anchor="start" font-weight="600">Stored by the pattern of equal values (values renamed by first appearance, 0 kept):</text>
+<rect x="30" y="220" width="410" height="90" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="235.0" y="252.0" font-size="15" fill="#22252b" text-anchor="middle" font-weight="600">Real pair</text>
+<text x="235.0" y="271.0" font-size="13" fill="#22252b" text-anchor="middle">run 1 data: [ 0, 917, 42, 917 ]</text>
+<text x="235.0" y="290.0" font-size="13" fill="#22252b" text-anchor="middle">run 2 data: [ 0, 42, 0, 5 ]</text>
+<rect x="500" y="220" width="410" height="90" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="705.0" y="252.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Pattern</text>
+<text x="705.0" y="271.0" font-size="13" fill="#0f3d20" text-anchor="middle">run 1 data: [ 0, 1, 2, 1 ]</text>
+<text x="705.0" y="290.0" font-size="13" fill="#0f3d20" text-anchor="middle">run 2 data: [ 0, 2, 0, 3 ]</text>
+<path d="M440 265 L498 265" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="470" y="345" font-size="13" fill="#22252b" text-anchor="middle">A write is "a value already present" or "a new value": a few commands stand for every possible value.</text>
+<text x="470" y="367" font-size="13" fill="#0f3d20" text-anchor="middle">Proven: renaming values commutes with every step, and does not change whether the views are equal.</text>
+<text x="470" y="397" font-size="12" fill="#5b606b" text-anchor="middle">With symmetry, one observing pod covers all pods; without it, each pod observes in turn.</text>
+</svg>

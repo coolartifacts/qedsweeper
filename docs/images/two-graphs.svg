@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 470" width="940" height="470" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">The real graph and the class graph</title>
+<desc id="d">Above: the real state graph, very large or infinite. Below: the class graph, small and finite. Each real state belongs to one class; each real step is matched by a step between classes, proven once per command.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
+<rect x="0.5" y="0.5" width="939" height="469" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<text x="30" y="34" font-size="14" fill="#22252b" text-anchor="start" font-weight="600">Real graph: one node per state, values of any size (infinite)</text>
+<path d="M79 81 L304 175" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M57 72 L352 105" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M79 81 L304 175" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M66 162 L393 138" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M352 105 L554 150" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M326 172 L543 92" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M275 98 L549 94" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M275 98 L575 81" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M579 134 L840 177" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M566 155 L774 143" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M579 134 L776 70" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M579 134 L840 177" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M393 138 L314 73" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M393 138 L275 98" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M304 175 L393 138" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M575 81 L352 105" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M522 109 L352 105" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M575 81 L314 73" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M566 155 L352 105" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M779 178 L566 155" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M771 81 L554 150" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M763 130 L543 92" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<path d="M763 130 L579 134" fill="none" stroke="#9aa0ab" stroke-width="1.4"/>
+<ellipse cx="110" cy="125" rx="92" ry="72" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="180" y="66" font-size="13" fill="#1f7a3f" text-anchor="middle" font-weight="600">K0</text>
+<ellipse cx="330" cy="125" rx="92" ry="72" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="400" y="66" font-size="13" fill="#1f7a3f" text-anchor="middle" font-weight="600">K1</text>
+<ellipse cx="550" cy="125" rx="92" ry="72" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="620" y="66" font-size="13" fill="#1f7a3f" text-anchor="middle" font-weight="600">K2</text>
+<ellipse cx="770" cy="125" rx="92" ry="72" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="5 4"/>
+<text x="840" y="66" font-size="13" fill="#1f7a3f" text-anchor="middle" font-weight="600">K3</text>
+<circle cx="100" cy="108" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="66" cy="162" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="141" cy="131" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="79" cy="81" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="57" cy="72" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="142" cy="140" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="114" cy="172" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="275" cy="98" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="393" cy="138" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="352" cy="105" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="304" cy="175" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="287" cy="103" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="314" cy="73" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="326" cy="172" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="549" cy="94" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="522" cy="109" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="554" cy="150" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="575" cy="81" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="566" cy="155" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="579" cy="134" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="543" cy="92" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="763" cy="130" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="771" cy="81" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="840" cy="177" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="776" cy="70" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="774" cy="143" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="779" cy="178" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<circle cx="830" cy="94" r="6" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<text x="880" y="125" font-size="22" fill="#5b606b" text-anchor="middle">...</text>
+<text x="30" y="250" font-size="14" fill="#0f3d20" text-anchor="start" font-weight="600">Class graph: one node per class (small, finite)</text>
+<circle cx="110" cy="330" r="30" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.6"/>
+<text x="110" y="334" font-size="15" fill="#0f3d20" text-anchor="middle">K0</text>
+<path d="M110 197 L110 296" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="4 4"/>
+<circle cx="330" cy="330" r="30" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.6"/>
+<text x="330" y="334" font-size="15" fill="#0f3d20" text-anchor="middle">K1</text>
+<path d="M330 197 L330 296" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="4 4"/>
+<circle cx="550" cy="330" r="30" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.6"/>
+<text x="550" y="334" font-size="15" fill="#0f3d20" text-anchor="middle">K2</text>
+<path d="M550 197 L550 296" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="4 4"/>
+<circle cx="770" cy="330" r="30" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.6"/>
+<text x="770" y="334" font-size="15" fill="#0f3d20" text-anchor="middle">K3</text>
+<path d="M770 197 L770 296" fill="none" stroke="#1f7a3f" stroke-width="1.4" stroke-dasharray="4 4"/>
+<path d="M142 322 L298 322" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M298 340 L142 340" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M362 322 L518 322" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M518 340 L362 340" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M582 322 L738 322" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M738 340 L582 340" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M 315 302 C 300 262, 360 262, 345 302" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="470" y="395" font-size="13" fill="#0f3d20" text-anchor="middle">Edge theorem, once per command c: every real state in class K steps with c into the classes the edge names.</text>
+<text x="470" y="418" font-size="13" fill="#0f3d20" text-anchor="middle">A branch of the sweep ends at a node already found, so the sweep always ends.</text>
+<text x="470" y="448" font-size="12" fill="#5b606b" text-anchor="middle">Dashed outlines: the real states that form one class.</text>
+</svg>

@@ -1,0 +1,76 @@
+limits: 2000000 states, 100000 commands, 16 threads
+
+#   case                                  layer                 property                          expected   result        states       ms certified
+1   counter, saturating                   single function       never above 200                   Proven     Proven           201        0 yes      
+2   counter, wrapping                     single function       never above 200                   Refuted    Refuted          256        0 -        
+3   32-bit counter                        single function       never reaches the maximum (true)  Undecided  Undecided    2000000      489 -        
+4   read, every index value               single function       never panics (true)               Undecided  Undecided          0        0 -        
+5   read, right classes                   single function       never panics                      Proven     Proven             3        0 yes      
+6   read off by one, right classes        single function       never panics                      Refuted    Refuted            3        0 -        
+7   read, classes too coarse              single function       never panics (true)               Undecided  Undecided          3        0 -        
+8   read off by one, classes too coarse   single function       never panics                      Refuted    Refuted            3        0 -        
+9   pages: wipe, fixed memory per pod     L2 VM manager (P4)    pods separated                    Proven     Proven          3344      772 yes      
+10  pages: no wipe                        L2 VM manager (P4)    pods separated                    Refuted    Refuted        25408       86 -        
+11  pages: wipe, shared memory            L2 VM manager (P4)    pods separated                    Refuted    Refuted         6688       19 -        
+12  timer, with H-timer                   L2 on L1 hypothesis   VMs separated                     Proven     Proven            32        0 yes      
+13  timer, without H-timer                L2 on L1 hypothesis   VMs separated                     Refuted    Refuted          296        0 -        
+14  DMA, with H-smmu                      L2 on L1 hypothesis   pod and driver separated          Proven     Proven             4        0 yes      
+15  DMA, without H-smmu                   L2 on L1 hypothesis   pod and driver separated          Refuted    Refuted            8        0 -        
+
+Details
+
+2. counter, wrapping: Refuted. the property is broken in a reachable state
+     start  0
+     Inc  ->  1
+     Inc  ->  2
+     Inc  ->  3
+     Inc  ->  4
+     ... 192 more steps ...
+     Inc  ->  197
+     Inc  ->  198
+     Inc  ->  199
+     Inc  ->  200
+     Inc  ->  201
+
+3. 32-bit counter: Undecided. no counterexample found, but stopped: more than the limit of 2000000 states
+
+4. read, every index value: Undecided. no counterexample found, but stopped: 4294967296 commands, more than the limit of 100000
+
+5. read, right classes: Proven. for the classes; class test passed on 10009 values (condition 1 still to be proven)
+
+6. read off by one, right classes: Refuted. the property is broken in a reachable state
+     start  Idle
+     OutOfRange  ->  Panicked
+
+7. read, classes too coarse: Undecided. the classes are not right: value 8 is in class InRange, which gives Value, but the value gives Rejected
+
+8. read off by one, classes too coarse: Refuted. the class test found a value that breaks the property: index 8
+     read(8)  ->  Panicked
+
+10. pages: no wipe: Refuted. A can tell whether other domains acted: it sees a difference between the first run and the second, which skips the OnlyFirst commands
+     start  (Mem { data: [0, 0, 0, 0], map: [[None, None], [None, None]] }, Mem { data: [0, 0, 0, 0], map: [[None, None], [None, None]] })
+     (OnlyFirst, Map(B, 0))  ->  (Mem { data: [0, 0, 0, 0], map: [[None, None], [Some(0), None]] }, Mem { data: [0, 0, 0, 0], map: [[None, None], [None, None]] })
+     (OnlyFirst, Write(B, 0, 1))  ->  (Mem { data: [1, 0, 0, 0], map: [[None, None], [Some(0), None]] }, Mem { data: [0, 0, 0, 0], map: [[None, None], [None, None]] })
+     (OnlyFirst, Unmap(B, 0))  ->  (Mem { data: [1, 0, 0, 0], map: [[None, None], [None, None]] }, Mem { data: [0, 0, 0, 0], map: [[None, None], [None, None]] })
+     (Both, Map(A, 0))  ->  (Mem { data: [1, 0, 0, 0], map: [[Some(0), None], [None, None]] }, Mem { data: [0, 0, 0, 0], map: [[Some(0), None], [None, None]] })
+
+11. pages: wipe, shared memory: Refuted. A can tell whether other domains acted: it sees a difference between the first run and the second, which skips the OnlyFirst commands
+     start  (Mem { data: [0, 0, 0], map: [[None, None], [None, None]] }, Mem { data: [0, 0, 0], map: [[None, None], [None, None]] })
+     (OnlyFirst, Map(B, 1))  ->  (Mem { data: [0, 0, 0], map: [[None, None], [None, Some(0)]] }, Mem { data: [0, 0, 0], map: [[None, None], [None, None]] })
+     (OnlyFirst, Map(B, 0))  ->  (Mem { data: [0, 0, 0], map: [[None, None], [Some(1), Some(0)]] }, Mem { data: [0, 0, 0], map: [[None, None], [None, None]] })
+     (Both, Map(A, 1))  ->  (Mem { data: [0, 0, 0], map: [[None, Some(2)], [Some(1), Some(0)]] }, Mem { data: [0, 0, 0], map: [[None, Some(0)], [None, None]] })
+     (Both, Map(A, 0))  ->  (Mem { data: [0, 0, 0], map: [[None, Some(2)], [Some(1), Some(0)]] }, Mem { data: [0, 0, 0], map: [[Some(1), Some(0)], [None, None]] })
+
+13. timer, without H-timer: Refuted. A can tell whether other domains acted: it sees a difference between the first run and the second, which skips the OnlyFirst commands
+     start  (State { running: A, armed: [false, false], loaded: A, fault: [false, false] }, State { running: A, armed: [false, false], loaded: A, fault: [false, false] })
+     (Both, Arm(A))  ->  (State { running: A, armed: [true, false], loaded: A, fault: [false, false] }, State { running: A, armed: [true, false], loaded: A, fault: [false, false] })
+     (Both, Switch)  ->  (State { running: B, armed: [true, false], loaded: A, fault: [false, false] }, State { running: B, armed: [true, false], loaded: A, fault: [false, false] })
+     (OnlyFirst, Arm(B))  ->  (State { running: B, armed: [true, true], loaded: B, fault: [false, false] }, State { running: B, armed: [true, false], loaded: A, fault: [false, false] })
+     (Both, Fire(A))  ->  (State { running: B, armed: [true, true], loaded: B, fault: [false, false] }, State { running: B, armed: [false, false], loaded: A, fault: [false, true] })
+
+15. DMA, without H-smmu: Refuted. Pod can tell whether other domains acted: it sees a difference between the first run and the second, which skips the OnlyFirst commands
+     start  (State { pod_page: 0, driver_page: 0 }, State { pod_page: 0, driver_page: 0 })
+     (Both, PodWrite(1))  ->  (State { pod_page: 1, driver_page: 0 }, State { pod_page: 1, driver_page: 0 })
+     (OnlyFirst, DmaWrite(PodPage))  ->  (State { pod_page: 0, driver_page: 0 }, State { pod_page: 1, driver_page: 0 })
+
+15 cases, 15 as expected, 0 unexpected

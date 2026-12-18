@@ -1,0 +1,47 @@
+GPU: NVIDIA GeForce RTX 2070 SUPER, 40 multiprocessors. CPU: 16 threads. Capacity: 100000000 states, 100000000 pairs.
+
+
+Separation on value patterns: page contents of any size. Every pod observes in turn.
+
+2 pods x 1 slot, 2 pages, wipe       pod A         55 pairs     94 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 55 items in 2 ms; damaged: REJECTED
+2 pods x 1 slot, 2 pages, wipe       pod B         55 pairs      8 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 55 items in 0 ms; damaged: REJECTED
+                                     result: Proven, expected Proven
+3 pods x 1 slot, 3 pages, wipe       pod A        917 pairs      8 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 917 items in 10 ms; damaged: REJECTED
+3 pods x 1 slot, 3 pages, wipe       pod B        917 pairs      8 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 917 items in 13 ms; damaged: REJECTED
+3 pods x 1 slot, 3 pages, wipe       pod C        917 pairs      8 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 917 items in 23 ms; damaged: REJECTED
+                                     result: Proven, expected Proven
+2 pods x 2 slots, 4 pages, wipe      pod A      61783 pairs     12 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 61783 items in 2357 ms; damaged: REJECTED
+2 pods x 2 slots, 4 pages, wipe      pod B      61783 pairs     12 ms  GPU=CPU: yes  Proven     Rust checker: accepted; Isabelle checker: ACCEPTED 61783 items in 2308 ms; damaged: REJECTED
+                                     result: Proven, expected Proven
+2 pods x 2 slots, 4 pages, no wipe   pod A        265 pairs      8 ms  GPU=CPU: yes  Refuted    attack in 4 steps, replayed with real values
+2 pods x 2 slots, 4 pages, no wipe   pod B        265 pairs      8 ms  GPU=CPU: yes  Refuted    attack in 4 steps, replayed with real values
+                                     result: Refuted, expected Refuted
+2 pods x 2 slots, 3 pages, wipe      pod A        251 pairs      8 ms  GPU=CPU: yes  Refuted    attack in 4 steps, replayed with real values
+2 pods x 2 slots, 3 pages, wipe      pod B        251 pairs      7 ms  GPU=CPU: yes  Refuted    attack in 4 steps, replayed with real values
+                                     result: Refuted, expected Refuted
+
+Attack with real values, 2 pods x 2 slots, 4 pages, no wipe, pod A observing:
+    start                      first: A:[-,-] B:[-,-] data:[0,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Map(B,0) (first only)      first: A:[-,-] B:[p0,-] data:[0,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Write(B,0,1) (first only)  first: A:[-,-] B:[p0,-] data:[1,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Unmap(B,0) (first only)    first: A:[-,-] B:[-,-] data:[1,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Map(A,0) (both)            first: A:[p0,-] B:[-,-] data:[1,0,0,0]
+                               second: A:[p0,-] B:[-,-] data:[0,0,0,0]
+
+Attack with real values, 2 pods x 2 slots, 3 pages, wipe, pod A observing:
+    start                      first: A:[-,-] B:[-,-] data:[0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0]
+    Map(B,1) (first only)      first: A:[-,-] B:[-,p0] data:[0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0]
+    Map(B,0) (first only)      first: A:[-,-] B:[p1,p0] data:[0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0]
+    Map(A,1) (both)            first: A:[-,p2] B:[p1,p0] data:[0,0,0]
+                               second: A:[-,p0] B:[-,-] data:[0,0,0]
+    Map(A,0) (both)            first: A:[-,p2] B:[p1,p0] data:[0,0,0]
+                               second: A:[p1,p0] B:[-,-] data:[0,0,0]
+
+0 unexpected

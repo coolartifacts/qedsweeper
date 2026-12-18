@@ -1,0 +1,68 @@
+GPU: NVIDIA GeForce RTX 2070 SUPER, 40 multiprocessors. CPU: 16 threads. Capacity: 100000000 states, 100000000 pairs.
+
+
+Separation: no pod can tell whether another pod acted (each pod observes in turn)
+
+case                                       bits expected   result           pairs    GPU ms    CPU ms speed-up same  certified check ms
+same as pages case 9: wipe, fixed memory     16 Proven     Proven           20256       100      3085    30.8x yes   yes              2
+same as pages case 10: no wipe               16 Refuted    Refuted            253         7      1523   209.9x yes   -                -
+same as pages case 11: shared memory         15 Refuted    Refuted            239         7      1529   211.4x yes   -                -
+2 pods x 3 slots, 6 pages, 1 bit, wipe       24 Proven     Proven        16697920       266      7866    29.5x yes   yes           2071
+3 pods x 2 slots, 6 pages, 1 bit, wipe       24 Proven     Proven         7700736       139      6981    50.3x yes   yes            891
+3 pods x 2 slots, 5 pages, 1 bit, wipe       23 Refuted    Refuted          16430         8      1534   204.4x yes   -                -
+3 pods x 2 slots, 6 pages, 2 bits, wipe      30 Undecided  Undecided    100000000      1930     33811    17.5x yes   -                -
+2 pods x 3 slots, 6 pages, 2 bits, no wipe   30 Refuted    Refuted           2311        20      1517    75.3x yes   -                -
+
+Attack, same as pages case 10: no wipe (pod A observes):
+    start                      first: A:[-,-] B:[-,-] data:[0,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Map(B,0) (first only)      first: A:[-,-] B:[p0,-] data:[0,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Write(B,0,1) (first only)  first: A:[-,-] B:[p0,-] data:[1,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Unmap(B,0) (first only)    first: A:[-,-] B:[-,-] data:[1,0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0,0]
+    Map(A,0) (both)            first: A:[p0,-] B:[-,-] data:[1,0,0,0]
+                               second: A:[p0,-] B:[-,-] data:[0,0,0,0]
+
+Attack, same as pages case 11: shared memory (pod A observes):
+    start                      first: A:[-,-] B:[-,-] data:[0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0]
+    Map(B,1) (first only)      first: A:[-,-] B:[-,p0] data:[0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0]
+    Map(B,0) (first only)      first: A:[-,-] B:[p1,p0] data:[0,0,0]
+                               second: A:[-,-] B:[-,-] data:[0,0,0]
+    Map(A,1) (both)            first: A:[-,p2] B:[p1,p0] data:[0,0,0]
+                               second: A:[-,p0] B:[-,-] data:[0,0,0]
+    Map(A,0) (both)            first: A:[-,p2] B:[p1,p0] data:[0,0,0]
+                               second: A:[p1,p0] B:[-,-] data:[0,0,0]
+
+Attack, 3 pods x 2 slots, 5 pages, 1 bit, wipe (pod A observes):
+    start                      first: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+                               second: A:[-,-] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(A,1) (both)            first: A:[-,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+                               second: A:[-,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(B,0) (first only)      first: A:[-,p0] B:[p1,-] C:[-,-] data:[0,0,0,0,0]
+                               second: A:[-,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(C,0) (first only)      first: A:[-,p0] B:[p1,-] C:[p2,-] data:[0,0,0,0,0]
+                               second: A:[-,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(B,1) (first only)      first: A:[-,p0] B:[p1,p3] C:[p2,-] data:[0,0,0,0,0]
+                               second: A:[-,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(C,1) (first only)      first: A:[-,p0] B:[p1,p3] C:[p2,p4] data:[0,0,0,0,0]
+                               second: A:[-,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+    Map(A,0) (both)            first: A:[-,p0] B:[p1,p3] C:[p2,p4] data:[0,0,0,0,0]
+                               second: A:[p1,p0] B:[-,-] C:[-,-] data:[0,0,0,0,0]
+
+Attack, 2 pods x 3 slots, 6 pages, 2 bits, no wipe (pod A observes):
+    start                      first: A:[-,-,-] B:[-,-,-] data:[0,0,0,0,0,0]
+                               second: A:[-,-,-] B:[-,-,-] data:[0,0,0,0,0,0]
+    Map(B,0) (first only)      first: A:[-,-,-] B:[p0,-,-] data:[0,0,0,0,0,0]
+                               second: A:[-,-,-] B:[-,-,-] data:[0,0,0,0,0,0]
+    Write(B,0,1) (first only)  first: A:[-,-,-] B:[p0,-,-] data:[1,0,0,0,0,0]
+                               second: A:[-,-,-] B:[-,-,-] data:[0,0,0,0,0,0]
+    Unmap(B,0) (first only)    first: A:[-,-,-] B:[-,-,-] data:[1,0,0,0,0,0]
+                               second: A:[-,-,-] B:[-,-,-] data:[0,0,0,0,0,0]
+    Map(A,0) (both)            first: A:[p0,-,-] B:[-,-,-] data:[1,0,0,0,0,0]
+                               second: A:[p0,-,-] B:[-,-,-] data:[0,0,0,0,0,0]
+
+0 unexpected
