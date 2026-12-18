@@ -51,7 +51,10 @@ million states in 0.46\,s on a consumer GPU, 20 times faster than 16 CPU threads
 reduction removes 12 to 46 times the states; and separation for page contents of any size is proven
 with certificates of up to 61{,}783 pairs, checked in 2.3\,s. A model of virtual interrupts on seL4
 shows that three save-and-restore rules of the kernel are each necessary, and that device
-interrupts must be held back until the owning virtual machine runs.
+interrupts must be held back until the owning virtual machine runs. Applied to the specification of
+a container platform's control plane, it found two races in which a pod could be started, or
+connected to another owner's network, after the deletion or withdrawal that forbids it had been
+committed; both are fixed in the specification, and the fixes are proven on the model.
 \end{abstract}
 
 % ---------------------------------------------------------------------------
@@ -99,6 +102,8 @@ qedsweeper takes the automatic search from model checking and the trust from the
 \item An evaluation on models of a VM manager and a case study on virtual interrupts in seL4 that
   identifies the kernel rules separation depends on, and one rule seL4 does not provide today
   (Sections~\ref{sec:eval} and~\ref{sec:irq}).
+\item A case study on the specification of a control plane, where the method found two races
+  before any code was written, and proved the fixes (Section~\ref{sec:design}).
 \item The conditions under which the method applies to other models, and where it does not
   (Section~\ref{sec:general}).
 \end{enumerate}
@@ -549,6 +554,101 @@ pair-based check as it stands, which is why the rule is needed as a property of 
 platform rather than as a policy.
 
 % ---------------------------------------------------------------------------
+\section{Case Study: Races in a Control-Plane Design}
+\label{sec:design}
+
+The third case study checks a design rather than code: the specification of qed8s, a container
+platform on seL4 whose separation is to be proven end to end~\cite{qed8s}. Its control plane accepts
+actions signed by the owners of objects (create, update, delete, exec), records them in a replicated
+log, creates pod instances with a controller, and lets a node agent on each node start pods and
+connect them to networks or volumes. One rule of the design is that once the deletion of a pod, or
+the withdrawal of an approval to use another owner's network, is committed, nothing is started or
+connected again without new signatures.
+
+\paragraph{Models.}
+Two models cover this rule. The \emph{life-cycle model} has one pod object, its owner and a second
+owner, the API front end and the log, a controller, the scheduler and the node agents of two nodes.
+The \emph{joining model} has a pod of owner A, a network or volume of owner B, B's approvals and
+their withdrawal, and the node agent that connects the pod. In both, the network keeps every signed
+action and may submit it again at any time, in any order; the scheduler places instances anywhere;
+the node VM may kill pods and break connections. The log is assumed linearizable and signatures
+unforgeable; these are hypotheses from the layers below. All values (keys, action IDs, object IDs,
+versions, instance IDs) are labels that are only compared, so the models are small: 45{,}621 and
+2{,}126 states for the final rules, and up to 6.6 million states at larger sizes, with the same
+verdicts.
+
+\paragraph{Properties.}
+The specification states that every signed action is accepted at most once; that a deleted object
+never becomes live again; that only an object's owner can change it; that a node starts only pods the
+log wants and connects them only while an approval signed by the resource's owner is live; and that
+an exec request is delivered only after it is committed, at most once, and only to the run of the
+pod it names. Ghost variables record each event that would break one of these, so all of them are
+invariants of the model.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/race-start.pdf}
+  \caption{The start race. With the old rule (top), the node agent read the log, and a delete
+  committed before the start did not stop it. Now (bottom) the start is a conditional log entry,
+  which the log refuses.
+  The race for connects after a withdrawn approval has the same shape.}
+  \label{fig:race}
+\end{figure}
+
+\paragraph{Finding 1: a start after a committed delete.}
+The specification fixed the state that the node agent reads when its check \emph{begins}. The
+sweep found a run of eight steps in which the check begins while the pod is wanted, an update or
+delete is committed, and the check then finishes and starts the outdated pod
+(Figure~\ref{fig:race}). The run satisfies the rule as specified, which is proven, but not the
+design's promise. The fix makes each start a log entry $\mathit{Started}(p, n)$ that the log accepts
+only if the instance is still wanted at that position, so the check and the act are one step of the
+linearizable log. With it, the promise is proven.
+
+\paragraph{Finding 2: a connect after a withdrawn approval.}
+The joining model found the same race for connects: a check that began while B's approval was live
+could connect the pod after the withdrawal, or the pod's deletion, was committed. A conditional entry
+$\mathit{Connected}(p, r, n)$ closes it. Both fixes are now part of the specification.
+
+\begin{table}[t]
+  \centering
+  \caption{The control-plane models: each rule left out (top) gives an attack; the bottom rows are
+  variants that turned out to be safe.}
+  \label{tab:design}
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{6.9cm}>{\raggedright\arraybackslash}p{8.6cm}}
+    \toprule
+    Rule left out & Attack found \\
+    \midrule
+    start checked when the check begins (old rule) & start after a committed delete or update \\
+    connect checked when the check begins (old rule) & connect after a committed withdrawal \\
+    each action ID used once & an exec request is accepted twice \\
+    object IDs never reused & create, delete, create: the deleted pod is live again \\
+    only the owner may change an object & another owner deletes the pod \\
+    approval signed by the resource's owner & a pod's owner approves the use of another owner's network \\
+    a new instance ID for every start & an exec request signed for one run reaches the restarted pod \\
+    the node agent remembers delivered requests & an exec request is delivered twice \\
+    exec requests checked against the log & a request is delivered before it is committed \\
+    \midrule
+    action IDs checked only for exec & safe: version checks and never-reused IDs stop other replays \\
+    node agent caches the log, with conditional entries & safe: the log checks every start and connect again \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Which rule protects what.}
+Table~\ref{tab:design} lists the attacks found when single rules are left out, and two variants that
+are safe. They show which rule carries which weight: the check that an action ID is used only once
+is needed only for exec, logs and debug, because version checks and never-reused object IDs already
+stop replays of create, update and delete; and with conditional entries, a node agent may cache the
+log. Such facts help to keep the proven core of a system small.
+
+\paragraph{Discussion.}
+These are design errors found before any code existed, in rules that read correctly. Both races are instances of a familiar pattern, a check and an act separated in
+time~\cite{bishop96toctou}; the contribution is that an exhaustive sweep of a small model found them
+without being told where to look, and proved the fix with a certificate. The models are written by
+hand from the specification, so their faithfulness to it is reviewed, not proven.
+
+% ---------------------------------------------------------------------------
 \section{Use in Layered Proofs}
 \label{sec:layers}
 
@@ -619,6 +719,8 @@ of executable functions, with the expensive search moved outside the prover and 
   it requires a refinement proof between the component and the model.
 \item \textbf{Memory.} Single states fit 32 bits and pairs 64 bits on one 8\,GB GPU; larger states
   need a different seen set.
+\item \textbf{The control-plane models check a specification, not code,} and cover one pod and two
+  nodes; how fast a deleted pod is stopped is not checked.
 \item \textbf{The interrupt model is small.} It runs on the CPU, with timer values 1 and 2, one
   core, and timing only as ``interrupted during my turn''.
 \item \textbf{Checker speed.} The checker uses a balanced tree in Standard ML and needs about 10\,s
@@ -667,7 +769,8 @@ Isabelle proves once per command that the search's classes are faithful, and a s
 checker confirms each result. On models of a VM manager it proves invariants and separation for
 values of any size within seconds, and refutes broken variants with concrete attacks. On a model of
 virtual interrupts it identifies the kernel rules separation depends on, and a rule for device
-interrupts that seL4 does not provide today. Next steps are a generic Isabelle locale that proves the checker once
+interrupts that seL4 does not provide today. On the specification of a control plane it found two
+races, a start and a connect after the commit that forbids them, and proved the fixes. Next steps are a generic Isabelle locale that proves the checker once
 for every model (Section~\ref{sec:general}), proofs of symmetry, a cutoff for the sizes, a faster
 checker, and deriving the observation from the layer below.
 
@@ -675,6 +778,8 @@ checker, and deriving the observation from the layer below.
 \begin{thebibliography}{99}\small
 \bibitem{barthe04selfcomp} G.~Barthe, P.~R.~D'Argenio, T.~Rezk. Secure information flow by
   self-composition. \emph{CSFW}, 2004.
+\bibitem{bishop96toctou} M.~Bishop, M.~Dilger. Checking for race conditions in file accesses.
+  \emph{Computing Systems} 9(2):131--152, 1996.
 \bibitem{clarke00cegar} E.~Clarke, O.~Grumberg, S.~Jha, Y.~Lu, H.~Veith. Counterexample-guided
   abstraction refinement. \emph{CAV}, 2000.
 \bibitem{esparza13cava} J.~Esparza, P.~Lammich, R.~Neumann, T.~Nipkow, A.~Schimpf, J.-G.~Smaus. A
@@ -698,6 +803,8 @@ checker, and deriving the observation from the layer below.
   parameterized systems. \emph{VMCAI}, LNCS 4349, 2007.
 \bibitem{nipkow02isabelle} T.~Nipkow, L.~C.~Paulson, M.~Wenzel. \emph{Isabelle/HOL: A Proof
   Assistant for Higher-Order Logic}. LNCS 2283, Springer, 2002.
+\bibitem{qed8s} qed8s: a container platform on seL4 with end-to-end proofs. Design and
+  specification, \url{https://github.com/coolartifacts/qed8s}, 2026.
 \bibitem{rushby92} J.~Rushby. Noninterference, transitivity, and channel-control security policies.
   Technical report CSL-92-02, SRI International, 1992.
 \bibitem{sel4src} seL4 microkernel source code, \url{https://github.com/seL4/seL4}, commit

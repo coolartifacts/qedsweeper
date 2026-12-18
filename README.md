@@ -4,7 +4,7 @@
 
 Research prototype, built for [qed8s](https://github.com/coolartifacts/qed8s), a container platform on seL4 whose separation is to be machine-proven end to end. License: Apache-2.0 or MIT, at your choice.
 
-How it is built, with drawings: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). This file is the development log, from the first CPU prototype to the GPU version.
+What has been proven so far, in plain words with drawings: [docs/PROOFS.md](docs/PROOFS.md). How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The paper draft: [paper/main.pdf](paper/main.pdf). This file is the development log, from the first CPU prototype to the GPU version.
 
 ## What it does
 

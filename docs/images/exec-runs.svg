@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 330" width="940" height="330" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">Exec requests name one run of a pod</title>
+<desc id="d">If a restart kept the instance ID, an exec request the owner signed for the first run would reach the restarted pod, which the owner never saw. With a new instance ID per start, the request names the old run and is not delivered.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
+<rect x="0.5" y="0.5" width="939" height="329" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<text x="30" y="30" font-size="15" fill="#a33a1f" text-anchor="start" font-weight="600">If a restart kept the instance ID (attack found)</text>
+<rect x="30" y="50" width="260" height="56" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="160.0" y="74.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">pod p, run 1</text>
+<text x="160.0" y="93.0" font-size="13" fill="#17345c" text-anchor="middle">owner signs: exec on p</text>
+<rect x="330" y="50" width="160" height="56" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="410.0" y="83.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">node VM kills p</text>
+<rect x="530" y="50" width="170" height="56" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="615.0" y="74.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">restart: still "p"</text>
+<text x="615.0" y="93.0" font-size="13" fill="#17345c" text-anchor="middle">run 2</text>
+<rect x="740" y="50" width="170" height="56" rx="8" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.8"/>
+<text x="825.0" y="74.0" font-size="15" fill="#5c1a0c" text-anchor="middle" font-weight="600">exec delivered</text>
+<text x="825.0" y="93.0" font-size="13" fill="#5c1a0c" text-anchor="middle">to run 2</text>
+<path d="M290 78 L328 78" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M490 78 L528 78" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M700 78 L738 78" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="30" y="135" font-size="13" fill="#a33a1f" text-anchor="start" font-style="italic">The owner asked for a session in the pod they saw; it opens in another one.</text>
+<path d="M30 160 L910 160" fill="none" stroke="#d9dbe0" stroke-width="1.4"/>
+<text x="30" y="192" font-size="15" fill="#1f7a3f" text-anchor="start" font-weight="600">The rule (SPEC 5.3): every start uses a new instance ID (proven)</text>
+<rect x="30" y="212" width="260" height="56" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="160.0" y="236.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">pod p, run 1</text>
+<text x="160.0" y="255.0" font-size="13" fill="#17345c" text-anchor="middle">owner signs: exec on p</text>
+<rect x="330" y="212" width="160" height="56" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="410.0" y="245.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">node VM kills p</text>
+<rect x="530" y="212" width="170" height="56" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="615.0" y="245.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">restart: new ID p'</text>
+<rect x="740" y="212" width="170" height="56" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="825.0" y="236.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">exec not delivered</text>
+<text x="825.0" y="255.0" font-size="13" fill="#0f3d20" text-anchor="middle">it names p, not p'</text>
+<path d="M290 240 L328 240" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M490 240 L528 240" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M700 240 L738 240" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="30" y="300" font-size="13" fill="#1f7a3f" text-anchor="start" font-style="italic">Also proven: each request is delivered at most once, and only after it is committed in the log.</text>
+</svg>

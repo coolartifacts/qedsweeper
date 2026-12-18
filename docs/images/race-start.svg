@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 430" width="940" height="430" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">Race: a pod starts after its deletion was committed</title>
+<desc id="d">Before: the node agent reads the log (pod wanted), the owner deletes the pod, the deletion is committed, the node agent starts the pod anyway. Now: the start is a log entry Started(p, n), which the log refuses because the pod is no longer wanted.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
+<rect x="0.5" y="0.5" width="939" height="429" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<text x="30" y="30" font-size="15" fill="#a33a1f" text-anchor="start" font-weight="600">Before: the node agent checks, then acts later</text>
+<text x="30" y="75" font-size="13" fill="#3a3e47" text-anchor="start" font-weight="600">Owner</text>
+<path d="M150 70 L905 70" fill="none" stroke="#c4c7ce" stroke-width="1.4" stroke-dasharray="4 4"/>
+<text x="30" y="115" font-size="13" fill="#3a3e47" text-anchor="start" font-weight="600">Log</text>
+<path d="M150 110 L905 110" fill="none" stroke="#c4c7ce" stroke-width="1.4" stroke-dasharray="4 4"/>
+<text x="30" y="155" font-size="13" fill="#3a3e47" text-anchor="start" font-weight="600">Node agent</text>
+<path d="M150 150 L905 150" fill="none" stroke="#c4c7ce" stroke-width="1.4" stroke-dasharray="4 4"/>
+<rect x="165" y="134" width="190" height="32" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="260.0" y="155.0" font-size="13" fill="#22252b" text-anchor="middle" font-weight="600">reads the log: pod wanted</text>
+<rect x="395" y="54" width="150" height="32" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="470.0" y="75.0" font-size="13" fill="#22252b" text-anchor="middle" font-weight="600">signs: delete pod</text>
+<path d="M470 86 L470 94" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="395" y="94" width="150" height="32" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="470.0" y="115.0" font-size="13" fill="#17345c" text-anchor="middle" font-weight="600">delete committed</text>
+<path d="M355 150 L580 150" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="585" y="134" width="170" height="32" rx="8" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.8"/>
+<text x="670.0" y="155.0" font-size="13" fill="#5c1a0c" text-anchor="middle" font-weight="600">starts the pod</text>
+<text x="905" y="192" font-size="13" fill="#a33a1f" text-anchor="end" font-style="italic">it acts on what it read before the commit</text>
+<path d="M30 212 L910 212" fill="none" stroke="#d9dbe0" stroke-width="1.4"/>
+<text x="30" y="245" font-size="15" fill="#1f7a3f" text-anchor="start" font-weight="600">Now (decision D9): the act is itself a conditional log entry</text>
+<text x="30" y="290" font-size="13" fill="#3a3e47" text-anchor="start" font-weight="600">Owner</text>
+<path d="M150 285 L905 285" fill="none" stroke="#c4c7ce" stroke-width="1.4" stroke-dasharray="4 4"/>
+<text x="30" y="330" font-size="13" fill="#3a3e47" text-anchor="start" font-weight="600">Log</text>
+<path d="M150 325 L905 325" fill="none" stroke="#c4c7ce" stroke-width="1.4" stroke-dasharray="4 4"/>
+<text x="30" y="370" font-size="13" fill="#3a3e47" text-anchor="start" font-weight="600">Node agent</text>
+<path d="M150 365 L905 365" fill="none" stroke="#c4c7ce" stroke-width="1.4" stroke-dasharray="4 4"/>
+<rect x="165" y="349" width="190" height="32" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="260.0" y="370.0" font-size="13" fill="#22252b" text-anchor="middle" font-weight="600">reads the log: pod wanted</text>
+<rect x="395" y="269" width="150" height="32" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="470.0" y="290.0" font-size="13" fill="#22252b" text-anchor="middle" font-weight="600">signs: delete pod</text>
+<path d="M470 301 L470 309" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="395" y="309" width="150" height="32" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="470.0" y="330.0" font-size="13" fill="#17345c" text-anchor="middle" font-weight="600">delete committed</text>
+<rect x="585" y="349" width="170" height="32" rx="8" fill="#ffffff" stroke="#5b606b" stroke-width="1.8"/>
+<text x="670.0" y="370.0" font-size="13" fill="#22252b" text-anchor="middle" font-weight="600">asks: Started(p, n)</text>
+<path d="M670 349 L670 341" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="585" y="309" width="300" height="32" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="735.0" y="330.0" font-size="13" fill="#0f3d20" text-anchor="middle" font-weight="600">Started(p, n) refused: not wanted</text>
+<text x="905" y="407" font-size="13" fill="#1f7a3f" text-anchor="end" font-style="italic">the log checks again at the moment of the act</text>
+</svg>

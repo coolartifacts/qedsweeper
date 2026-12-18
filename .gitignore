@@ -1,3 +1,4 @@
 target/
 isabelle/generated/
 public/
+__pycache__/

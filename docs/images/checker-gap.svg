@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 300" width="940" height="300" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">The checker catches a missing state</title>
+<desc id="d">The sweep found s0, s1 and s3 but missed s2. The checker applies every command to every listed state itself, computes s2 from s0, does not find it in the list, and rejects.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
+<rect x="0.5" y="0.5" width="939" height="299" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<circle cx="110" cy="150" r="30" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<text x="110" y="154" font-size="15" fill="#17345c" text-anchor="middle">s0</text>
+<circle cx="300" cy="80" r="30" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<text x="300" y="84" font-size="15" fill="#17345c" text-anchor="middle">s1</text>
+<circle cx="300" cy="220" r="30" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.6"/>
+<text x="300" y="224" font-size="15" fill="#5c1a0c" text-anchor="middle">s2</text>
+<circle cx="490" cy="80" r="30" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.6"/>
+<text x="490" y="84" font-size="15" fill="#17345c" text-anchor="middle">s3</text>
+<path d="M138 138 L272 92" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="200" y="100" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">a</text>
+<path d="M138 162 L272 208" fill="none" stroke="#a33a1f" stroke-width="2" marker-end="url(#a)"/>
+<text x="200" y="212" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">b</text>
+<path d="M330 80 L458 80" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="394" y="70" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">c</text>
+<text x="300" y="272" font-size="13" fill="#a33a1f" text-anchor="middle" font-style="italic">missed by the sweep</text>
+<rect x="580" y="40" width="330" height="70" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="745.0" y="71.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Certificate from the sweep</text>
+<text x="745.0" y="90.0" font-size="13" fill="#2f323a" text-anchor="middle">{ s0, s1, s3 }</text>
+<rect x="580" y="130" width="330" height="130" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="745.0" y="164.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Checker (proven in Isabelle)</text>
+<text x="745.0" y="183.0" font-size="13" fill="#0f3d20" text-anchor="middle">start state listed?  yes</text>
+<text x="745.0" y="202.0" font-size="13" fill="#0f3d20" text-anchor="middle">every successor listed?</text>
+<text x="745.0" y="221.0" font-size="13" fill="#0f3d20" text-anchor="middle">step(s0, b) = s2: not listed</text>
+<text x="745.0" y="240.0" font-size="13" fill="#0f3d20" text-anchor="middle">=&gt; REJECTED</text>
+</svg>
