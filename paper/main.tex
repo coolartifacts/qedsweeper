@@ -560,8 +560,9 @@ asynchronous interrupt delivery, in which drivers poll their devices. Because po
 I/O through D, pod B can cause device interrupts (Figure~\ref{fig:irq}): without the rule,
 B$\to$D$\to$A is a channel even if D itself is untrusted. Seen as a policy, B may reach D and D may
 reach A only through its own turn; such intransitive policies~\cite{rushby92} are outside the
-pair-based check as it stands, which is why the rule is needed as a property of the kernel and the
-platform rather than as a policy.
+pair-based check of that study, which is why the rule is needed as a property of the kernel and
+the platform rather than as a policy; the ipurge check of Section~\ref{sec:general} now covers such
+policies.
 
 % ---------------------------------------------------------------------------
 \section{Case Study: Checking a Control-Plane Design}
@@ -842,8 +843,9 @@ comes from the layer below, with a proof, rather than being defined in the model
 \section{Generality}
 \label{sec:general}
 
-The page and interrupt models are examples. The argument behind the checker does not depend on
-them: it needs only
+The case studies cover three kinds of input: models written for a component that does not exist
+yet (the page and interrupt models), a specification (the control plane), and production code (the
+Linux VMID allocator). The argument behind the checker depends on none of them. It needs only
 \begin{itemize}
 \item a transition system with an initial state and a step function, written in Isabelle;
 \item a finite set of commands, or a finite list that provably covers them (as for writes of any
@@ -853,15 +855,36 @@ them: it needs only
 \end{itemize}
 Under these assumptions, ``closed list with good states $\Rightarrow$ every reachable state is
 good'' can be proven once, as an Isabelle locale with the model as a parameter. A new model then
-needs only its own edge theorems; the soundness of the checker comes for free. Our two theories
-still prove this argument separately for each model; extracting the locale is the next step. On
-the GPU side, a new model currently needs its step function written by hand in CUDA; since it is
-untrusted, it could also be generated from the Isabelle definition.
+needs only its own edge theorems; the soundness of the checker comes for free. Our theories still
+prove this argument separately for each model; extracting the locale is the next step.
 
-The approach covers a large class of proof obligations in systems verification: invariants and
-safety properties, and, through self-composition, noninterference and other properties of pairs
-or tuples of runs (\emph{$k$-safety}). In such proofs, finding the inductive invariant is usually
-the main manual effort, and this is the part the sweep replaces.
+\paragraph{What the VMID allocator adds.} Four things carry over to other code.
+\begin{itemize}
+\item \textbf{Concurrent code.} With one step per atomic access and the scheduler as commands, the
+  sweep covers every interleaving at that granularity, including a lock-free fast path against a
+  locked slow path. This is where hand-written invariants are hardest to find.
+\item \textbf{Counters that are only compared.} Generations, epochs and sequence numbers grow
+  without bound, but code often only tests them for equality, and a new one differs from all in use.
+  Renaming them in order of appearance makes the state space finite for any number of rollovers.
+  This is the data-independence argument of the classes; in the VMID model it is argued by hand, and
+  an edge theorem per command would make it formal.
+\item \textbf{Wide states.} A state of 206 bits does not fit one atomic operation. The GPU's seen set
+  then holds a fingerprint and the index of each state, and a slot is locked while its state is
+  written. The step function is written by hand in CUDA and compared with the Rust step on millions
+  of steps; since it is untrusted, it could also be generated from the Isabelle definition.
+\item \textbf{All counterexamples.} Stopping each run where the property first breaks makes the
+  refuting search finite, so it can list every kind of breaking step instead of one trace. For the
+  VMID allocator this showed that a reported bug reached further than its fix described.
+\end{itemize}
+
+\paragraph{Properties.} The approach covers a large class of proof obligations in systems
+verification: invariants and safety properties, and, through self-composition, noninterference and
+other properties of pairs or tuples of runs (\emph{$k$-safety}). Intransitive policies, such as
+``pods may reach each other only through the node VM'', are covered too: the unwinding conditions
+of the quick test imply ipurge security~\cite{rushby92}, and the exact check then runs the second
+run on the ipurge of the first, guessing forward which commands are kept and discarding guesses that
+turn out wrong. In such proofs, finding the inductive invariant is usually the main manual effort,
+and this is the part the sweep replaces.
 
 It does not cover every Isabelle proof:
 \begin{itemize}
@@ -869,10 +892,14 @@ It does not cover every Isabelle proof:
   sweep.
 \item \textbf{Liveness} (``something good eventually happens'') needs a different certificate,
   for example a ranking function or the absence of bad cycles, and a checker proven for it.
-\item \textbf{Unbounded structure} (any number of pods) needs a cutoff theorem; classes only make
-  the \emph{values} unbounded.
+\item \textbf{Unbounded structure} (any number of pods, CPUs or VMs) needs a cutoff theorem;
+  classes only make the \emph{values} unbounded.
 \item \textbf{Values used in arithmetic or comparisons} do not commute with an arbitrary renaming;
   they need other classes (for example intervals) with their own edge theorems.
+\item \textbf{Weak memory.} Code that relies on the ordering of relaxed atomics needs the memory
+  model in the transition system, for example as store buffers, which multiplies the states.
+\item \textbf{State spaces beyond memory.} The VMID variant without a TLB flush exceeds $10^9$
+  states; such cases need a seen set on disk or across GPUs, or a coarser model.
 \end{itemize}
 Within these limits, qedsweeper is a form of proof by computation, like Isabelle's evaluation
 of executable functions, with the expensive search moved outside the prover and onto a GPU.
@@ -881,14 +908,23 @@ of executable functions, with the expensive search moved outside the prover and 
 \section{Limitations}
 
 \begin{itemize}
-\item \textbf{Sizes are fixed per run.} The numbers of pods, slots and pages are fixed; only the
-  values are unbounded. A cutoff theorem in the style of~\cite{namjoshi07cutoff} is open.
-\item \textbf{Symmetry is tested, not proven} (Section~\ref{sec:sym}).
+\item \textbf{Sizes are fixed per run.} Only the values are unbounded. The VMID model has two CPUs,
+  four VMs and 2-bit indexes, where real systems have many CPUs and 8 or 16 bits. A cutoff theorem
+  in the style of~\cite{namjoshi07cutoff} is open.
+\item \textbf{Symmetry and the other reductions are not proven.} Symmetry is tested in the page
+  model (Section~\ref{sec:sym}); in the VMID model, symmetry, the reset of values the code no longer
+  reads and the renaming of generations are argued by hand. That the GPU and the CPU find the same
+  number of states shows that the two implementations agree, not that a reduction is sound.
 \item \textbf{The checker runs outside the prover.} Its soundness is a theorem, but its result is
   obtained by generated code, so the code generator and Poly/ML are trusted. Importing the result
   as a theorem is possible but slower.
-\item \textbf{The models are miniatures.} Faithfulness to the real component is not established;
-  it requires a refinement proof between the component and the model.
+\item \textbf{Not every result goes through the Isabelle checker.} The page model's certificates for
+  values of any size do. The interrupt, control-plane and VMID results are checked by the Rust
+  checker, which checks the same conditions but is not proven.
+\item \textbf{Models are written by hand.} Faithfulness to the real component is reviewed, not
+  proven: for the VMID allocator, against the C source line by line; in general it requires a
+  refinement proof between the component and the model. The CUDA step functions are a second
+  hand-written copy, compared with the Rust step but not derived from it.
 \item \textbf{Memory.} The page model's states fit 32 bits and its pairs 64 bits; the VMID model's
   states take 206 bits and a hash table of fingerprints. The variant without a TLB flush exceeds
   $10^9$ states, the most an 80\,GB GPU holds this way.
@@ -899,10 +935,14 @@ of executable functions, with the expensive search moved outside the prover and 
   core, and timing only as ``interrupted during my turn''.
 \item \textbf{The VMID model} assumes sequentially consistent memory, so it does not cover the
   weaker ordering of the relaxed atomics on Arm; it models the VHE configuration and does not destroy
-  VMs. Its certificates are checked by the Rust checker, not the one generated from Isabelle, and the
-  renaming of generations and its reductions are argued by hand.
-\item \textbf{Checker speed.} The checker uses a balanced tree in Standard ML and needs about 10\,s
-  for 291{,}793 states; it is the first part to speed up.
+  VMs.
+\item \textbf{The intransitive check is new.} It is tested on small models with known answers; that
+  each run has exactly one sequence of guesses ending with nothing owed, its ipurge, is argued, not
+  yet proven in Isabelle.
+\item \textbf{Checker speed.} The Isabelle checker uses a balanced tree in Standard ML and needs
+  about 10\,s for 291{,}793 states. The Rust checker runs on one thread and needs 2.3 to 3.2 minutes
+  for the 26 million states of the VMID model, far longer than the GPU search. The checker is now
+  the slowest part, and the first to make parallel.
 \end{itemize}
 
 % ---------------------------------------------------------------------------

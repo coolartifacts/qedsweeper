@@ -22,4 +22,4 @@ pub mod quiet;
 
 pub use explore::{explore, Limits, Reach};
 pub use model::{Domains, Model};
-pub use props::{all_counterexamples, check_invariant, check_separation, explore_until_break, group_breaks, Kind, Report};
+pub use props::{all_counterexamples, check_invariant, check_secret, check_separation, check_separation_exact, explore_until_break, group_breaks, Kind, Report};

@@ -1,4 +1,4 @@
-use crate::pair::Pair;
+use crate::pair::{IPair, Pair, Secrets};
 use crate::{certify, explore, Domains, Limits, Model, Reach};
 use std::collections::HashMap;
 use std::time::Instant;
@@ -57,7 +57,9 @@ pub fn check_invariant<M: Model>(m: &M, pred: impl Fn(&M::State) -> bool, lim: &
 ///    A command that is not enabled leaves the state unchanged. If both hold, separation is proven.
 /// 2. The conditions are stricter than separation itself, so a failure may be a false alarm.
 ///    Then the exact check runs: two runs side by side, with and without the commands of
-///    the other domains (`pair.rs`). It gives either a real attack or a proof.
+///    the other domains (`pair.rs`). It gives either a real attack or a proof. For an
+///    intransitive policy, the second run is the ipurge of the first (`IPair`); the quick test
+///    is sound for it as well (Rushby's unwinding theorem).
 pub fn check_separation<M: Domains>(m: &M, lim: &Limits) -> Report {
     let t0 = Instant::now();
     let r = explore(m, lim);
@@ -71,9 +73,15 @@ pub fn check_separation<M: Domains>(m: &M, lim: &Limits) -> Report {
     };
     let mut total = 0;
     let mut undecided = None;
+    let ipurge = crate::pair::intransitive(m);
     for u in m.domains() {
-        let pair = Pair { m, observer: u };
-        let rep = check_invariant(&pair, |p| pair.same_view(p), lim);
+        let rep = if ipurge {
+            let pair = IPair::new(m, u);
+            check_invariant(&pair, |p| pair.same_view(p), lim)
+        } else {
+            let pair = Pair { m, observer: u };
+            check_invariant(&pair, |p| pair.same_view(p), lim)
+        };
         total += rep.states;
         match rep.kind {
             Kind::Refuted => {
@@ -281,4 +289,42 @@ pub fn group_breaks<M: Model>(
         rep.trace.push(format!("  {:?}  ->  {:?}", c, m.step(&r.states[*i], c).unwrap()));
     }
     rep
+}
+
+/// The exact check alone, without the quick test: for each observer, the pair search, with the
+/// ipurge rule if `intransitive_rule` is set and the transitive rule otherwise. Used to compare
+/// the two rules on the same model.
+pub fn check_separation_exact<M: Domains>(m: &M, intransitive_rule: bool, lim: &Limits) -> Report {
+    let t0 = Instant::now();
+    let mut total = 0;
+    for u in m.domains() {
+        let rep = if intransitive_rule {
+            let pair = IPair::new(m, u);
+            check_invariant(&pair, |p| pair.same_view(p), lim)
+        } else {
+            let pair = Pair { m, observer: u };
+            check_invariant(&pair, |p| pair.same_view(p), lim)
+        };
+        total += rep.states;
+        if rep.kind != Kind::Proven || rep.certified != Some(true) {
+            let mut out = Report::new(rep.kind, total, format!("observer {u:?}: {}", rep.detail), t0);
+            out.trace = rep.trace;
+            return out;
+        }
+    }
+    let mut out = Report::new(Kind::Proven, total, "the exact check proved separation for every observer", t0);
+    out.certified = Some(true);
+    out
+}
+
+/// Checks that `observers` see nothing of the values that `vary` changes in the commands:
+/// two runs with the same commands, the second with the varied values.
+pub fn check_secret<M: Domains>(
+    m: &M,
+    vary: impl Fn(&M::Cmd) -> M::Cmd + Sync,
+    observers: Vec<M::Dom>,
+    lim: &Limits,
+) -> Report {
+    let pair = Secrets { m, vary, observers };
+    check_invariant(&pair, |p| pair.same_views(p), lim)
 }
