@@ -25,7 +25,7 @@ fn main() {
     }
     println!("limits: {} states, {} commands, {} threads\n", lim.max_states, lim.max_commands, lim.threads);
     println!(
-        "{:<3} {:<37} {:<21} {:<33} {:<10} {:<10} {:>9} {:>8} {:<9}",
+        "{:<3} {:<37} {:<21} {:<33} {:<10} | {:<10} {:>9} {:>8} {:<9}",
         "#", "case", "layer", "property", "expected", "result", "states", "ms", "certified"
     );
     let mut wrong = 0;
@@ -47,7 +47,7 @@ fn main() {
             None => "-",
         };
         println!(
-            "{:<3} {:<37} {:<21} {:<33} {:<10} {:<10} {:>9} {:>8} {:<9}{}",
+            "{:<3} {:<37} {:<21} {:<33} {:<10} | {:<10} {:>9} {:>8} {:<9}{}",
             n + 1,
             case.name,
             case.layer,

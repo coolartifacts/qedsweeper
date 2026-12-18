@@ -8,3 +8,4 @@ pub mod vtimer;
 pub mod irq;
 pub mod lifecycle;
 pub mod joining;
+pub mod vmid;

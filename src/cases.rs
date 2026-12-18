@@ -3,8 +3,9 @@
 use crate::abstraction::{class_test, samples_u32};
 use crate::models::joining::Joining as J;
 use crate::models::lifecycle::Lifecycle as L;
+use crate::models::vmid::Vmids as V;
 use crate::models::{bounds, counter, dma, irq, pages, vtimer};
-use crate::{check_invariant, check_separation, Kind, Limits, Report};
+use crate::{all_counterexamples, check_invariant, check_separation, Kind, Limits, Report};
 
 pub struct Case {
     pub name: &'static str,
@@ -316,6 +317,67 @@ pub fn all() -> Vec<Case> {
             property: "pod and driver separated",
             expected: Kind::Refuted,
             run: |l| check_separation(&dma::Dma { smmu: false }, l),
+        },
+        // ---- Real code: Linux KVM arm64 VMID allocator (arch/arm64/kvm/vmid.c) ----
+        Case {
+            name: "vmid, Linux after fa808ed4, isolation",
+            layer: "real code (Linux)",
+            property: "no VMID 0, no other VM's TLB entries",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&V::fixed(), V::isolated, l),
+        },
+        Case {
+            name: "vmid, Linux before fa808ed4, isolation",
+            layer: "real code (Linux)",
+            property: "no VMID 0, no other VM's TLB entries",
+            expected: Kind::Refuted,
+            run: |l| {
+                let m = V::before_fix();
+                all_counterexamples(&m, V::isolated, |b, c, a| m.kind(b, c, a), l)
+            },
+        },
+        Case {
+            name: "vmid, Linux after fa808ed4, unique VMIDs",
+            layer: "real code (Linux)",
+            property: "no two VMs share a current VMID",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&V::fixed(), V::unique, l),
+        },
+        Case {
+            name: "vmid, Linux after fa808ed4, not shared",
+            layer: "real code (Linux)",
+            property: "no two VMs run with one index",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&V::fixed(), V::not_shared, l),
+        },
+        Case {
+            // Redundant with sequentially consistent memory: the cmpxchg returns 0 and the
+            // code takes the locked path anyway.
+            name: "vmid, without the old_active != 0 check",
+            layer: "real code (Linux)",
+            property: "no VMID 0, no other VM's TLB entries",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&V { check_old_nonzero: false, ..V::fixed() }, V::isolated, l),
+        },
+        Case {
+            name: "vmid, without TLB flush on rollover",
+            layer: "real code (Linux)",
+            property: "no VMID 0, no other VM's TLB entries",
+            expected: Kind::Refuted,
+            run: |l| {
+                let m = V { tlbi_on_rollover: false, ..V::fixed() };
+                all_counterexamples(&m, V::isolated, |b, c, a| m.kind(b, c, a), l)
+            },
+        },
+        Case {
+            name: "vmid, rollover forgets reserved VMIDs",
+            layer: "real code (Linux)",
+            property: "no VMID 0, no other VM's TLB entries",
+            expected: Kind::Refuted,
+            run: |l| {
+                let m = V { keep_reserved: false, ..V::fixed() };
+                all_counterexamples(&m, V::isolated, |b, c, a| m.kind(b, c, a), l)
+            },
         },
     ]
 }

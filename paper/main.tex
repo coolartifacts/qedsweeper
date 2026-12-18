@@ -54,7 +54,13 @@ shows that three save-and-restore rules of the kernel are each necessary, and th
 interrupts must be held back until the owning virtual machine runs. Applied to the specification of
 a container platform's control plane, it found two races in which a pod could be started, or
 connected to another owner's network, after the deletion or withdrawal that forbids it had been
-committed; both are fixed in the specification, and the fixes are proven on the model.
+committed; both are fixed in the specification, and the fixes are proven on the model. A proof of
+the same control plane in Isabelle, for any number of owners, objects and nodes, then confirmed
+the fixes and exposed three further gaps, each shown by a concrete attack log or design rule. On
+production code, the VMID allocator of Linux KVM on Arm, it proves the current code and lists every
+way the code before a 2025 fix breaks isolation, including breaches between VMs beyond the race the
+fix describes; there the GPU sweep is about 30 times faster than 16 CPU threads on a consumer GPU,
+and about 150 times faster than 20 CPU cores on an H100.
 \end{abstract}
 
 % ---------------------------------------------------------------------------
@@ -103,7 +109,11 @@ qedsweeper takes the automatic search from model checking and the trust from the
   identifies the kernel rules separation depends on, and one rule seL4 does not provide today
   (Sections~\ref{sec:eval} and~\ref{sec:irq}).
 \item A case study on the specification of a control plane, where the method found two races
-  before any code was written, and proved the fixes (Section~\ref{sec:design}).
+  before any code was written, and proved the fixes; and how the bounded sweep and a proof in
+  Isabelle for any size complement each other on the same design (Section~\ref{sec:design}).
+\item A case study on production code, the VMID allocator of Linux KVM on Arm: the current code is
+  proven, every counterexample of the code before a 2025 fix is listed, and the GPU sweep is compared
+  with the CPU on a consumer GPU and an H100 (Section~\ref{sec:vmid}).
 \item The conditions under which the method applies to other models, and where it does not
   (Section~\ref{sec:general}).
 \end{enumerate}
@@ -554,7 +564,7 @@ pair-based check as it stands, which is why the rule is needed as a property of 
 platform rather than as a policy.
 
 % ---------------------------------------------------------------------------
-\section{Case Study: Races in a Control-Plane Design}
+\section{Case Study: Checking a Control-Plane Design}
 \label{sec:design}
 
 The third case study checks a design rather than code: the specification of qed8s, a container
@@ -642,11 +652,173 @@ is needed only for exec, logs and debug, because version checks and never-reused
 stop replays of create, update and delete; and with conditional entries, a node agent may cache the
 log. Such facts help to keep the proven core of a system small.
 
+\paragraph{From the sweep to a proof for any size.}
+The sweeps bound the number of objects, nodes and identifiers. After the fixes, the same control
+plane was proven directly in Isabelle/HOL for any number of owners, objects, instances, nodes and
+machines~\cite{qed8s}. The model has the shape the sweeps suggested: a log of entries, each accepted
+only if the proven components accept it in the state at its position; untrusted parties that may
+propose any entry at any time; and node agents that act only on committed entries, with each of
+their actions recorded against the length of the log. Five invariants (structure, ownership, the
+node agents' events, instance counts and node load) imply the statements of the specification:
+each action ID is used at most once, a deleted object never returns, only an owner changes its
+objects, instance counts and node capacities are respected, requests reach a pod only if signed and
+logged, at most once, and networks, machines and owner keys are used only with the right
+signatures. The races of Findings~1 and~2 become a theorem: if the source of an instance is updated
+or deleted at log position $j$ after the instance was created, every \emph{Started} entry for it
+comes before $j$. The theories have about 1{,}600 lines and build in 25\,s.
+
+\paragraph{What the proof found.}
+The induction step forces every acceptance rule to be stated. Two were missing from the
+specification, and a failed proof attempt pointed at each (Table~\ref{tab:findings}). An update had
+to keep the owner key but not the kind of object, so an owner could turn its own pod into an
+approval to use another owner's network, or into the admission of a key of its choice. And nothing
+stopped the cluster owner from admitting its own key and then owning pods, although the design
+excludes this. For each, Isabelle checked a concrete valid log that breaks the statement. A third
+gap appeared while stating the theorem for node admission: it was still a check followed by a
+later act, the pattern of Findings~1 and~2. All three are now fixed in the specification. The sweeps
+had missed them for a simple reason: their models had one kind of object and no admissions, so the
+attacks were outside the bounded state space, not merely beyond its size.
+
+\begin{table}[t]
+  \centering
+  \caption{Findings on the control-plane design, how they were found, and the fix.}
+  \label{tab:findings}
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{5.1cm}>{\raggedright\arraybackslash}p{5.1cm}>{\raggedright\arraybackslash}p{4.7cm}}
+    \toprule
+    Finding & Found by & Fix \\
+    \midrule
+    start after a committed delete or update & sweep, 8-step counterexample & conditional entry \emph{Started} \\
+    connect after a committed withdrawal & sweep, 6-step counterexample & conditional entry \emph{Connected} \\
+    an update changes the kind of an object & failed Isabelle proof; attack log checked in Isabelle & an update keeps the kind \\
+    the cluster owner admits its own key & failed Isabelle proof; attack log checked in Isabelle & this key is never admitted \\
+    node admission is check-then-act & stating the Isabelle theorem & conditional entry \emph{Admitted} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 \paragraph{Discussion.}
-These are design errors found before any code existed, in rules that read correctly. Both races are instances of a familiar pattern, a check and an act separated in
-time~\cite{bishop96toctou}; the contribution is that an exhaustive sweep of a small model found them
-without being told where to look, and proved the fix with a certificate. The models are written by
-hand from the specification, so their faithfulness to it is reviewed, not proven.
+These are design errors found before any code existed, in rules that read correctly. The races are
+instances of a familiar pattern, a check and an act separated in time~\cite{bishop96toctou}; the
+sweep found them without being told where to look, in seconds, and proved the fix with a
+certificate. The proof for any size then went further, because writing an inductive invariant
+requires every rule to be explicit. The two methods fit together: the sweep is cheap enough to try
+every variant of a rule and to show that each rule is needed, while the proof covers all sizes and
+exposes what the models leave out. In both, the models are written by hand from the specification,
+so their faithfulness to it is reviewed, not proven.
+
+% ---------------------------------------------------------------------------
+\section{Case Study: Real Code, the VMID Allocator of Linux KVM}
+\label{sec:vmid}
+
+The fourth case study applies the method to code that runs in production: the allocator of virtual
+machine identifiers (VMIDs) in Linux KVM on Arm (\texttt{arch/arm64/kvm/vmid.c} and its callers in
+\texttt{arm.c})~\cite{linuxvmid}. Each VM has a VMID made of a generation and an index; the hardware
+tags stage-2 TLB entries with the index only. When the indexes run out, the allocator starts a new
+generation (a rollover): it keeps the VMID that is active on each CPU, marks every other index free
+and flushes all TLBs. A lock-free fast path lets a vCPU reuse its VMID with one compare-and-swap on
+its CPU's active VMID; everything else runs under a lock. Commit fa808ed4e199 of February
+2025~\cite{linuxfix} fixed a race in which a vCPU could enter its guest with VMID~0: VTTBR, the
+register that holds the VMID, was loaded when the vCPU was scheduled in, and reloaded after the
+update only if the update allocated a new VMID.
+
+\paragraph{Model.}
+The model follows the code before and after the fix step by step. Each atomic access is one step,
+so the fast path interleaves with the locked path and with a rollover on the other CPU; code that
+only the lock holder touches is merged into the neighbouring step. The size is two CPUs, four VMs,
+one of them with two vCPUs (the race needs two vCPUs of one VM), and 2-bit indexes of which three are
+usable. The scheduler may load a vCPU on a free CPU and preempt it wherever the code is preemptible.
+A running guest fills its CPU's TLB with entries tagged by (index, VM). Generations are only
+compared with each other, and a rollover makes one greater than all in use; the model keeps them as
+labels renamed in order of appearance, so the state space is finite and covers any number of
+rollovers. Three reductions keep it small: the three VMs with one vCPU are interchangeable, so are
+the two CPUs (the model lets the rollover visit the CPUs in any order, which includes the code's
+order), and values the code can no longer read, such as a local variable after its last use, are
+reset. Like the symmetry of Section~\ref{sec:sym}, the renaming of generations and these reductions
+are argued by hand, not proven. The model is written in Rust for the CPU sweep and by hand in CUDA
+for the GPU; the two step functions were compared on every command of 300{,}000 states of each
+variant, about 3.8 million steps, with no difference.
+
+\paragraph{Properties.}
+\emph{Isolation}: no guest ever runs with VMID~0, and no guest finds TLB entries of another VM under
+its index. Also checked: no two VMs hold the same VMID of the current generation, and no two VMs run
+with the same index at the same time. For broken variants we report every counterexample: the
+search does not expand states where the property is broken, so it ends even though broken runs go
+on forever; then every step from a good state to a broken one is collected and grouped by what
+broke, at which step, and with which VMID the guest ran.
+
+\begin{table}[t]
+  \centering
+  \caption{The Linux VMID allocator. Proven results are certified by the Rust checker; refuted
+  results give the kinds and the number of breaking steps, each kind with a shortest trace.}
+  \label{tab:vmid}
+  \small\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llrl}
+    \toprule
+    Variant & Property & States & Result \\
+    \midrule
+    After fa808ed4 & isolation & 25{,}982{,}307 & Proven \\
+    After fa808ed4 & unique VMIDs & 25{,}982{,}307 & Proven \\
+    After fa808ed4 & no index shared & 25{,}982{,}307 & Proven \\
+    Without the \texttt{!= 0} check & isolation & 55{,}594{,}682 & Proven \\
+    Before fa808ed4 & isolation & 39{,}903{,}275 & Refuted: 6 kinds, 273{,}476 \\
+    Rollover forgets reserved VMIDs & isolation & 47{,}726{,}290 & Refuted: 2 kinds, 174{,}155 \\
+    No TLB flush on rollover & isolation & $>10^9$ & Refuted: $\geq 3$ kinds, list incomplete \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Findings.}
+Table~\ref{tab:vmid} gives the results. The fixed code is proven for all three properties. The code
+before the fix is refuted in six kinds of step. The first is the race of the commit message: one vCPU
+loads VTTBR while its VM has no VMID yet, the VM's other vCPU allocates one, and the first takes the
+fast path without reloading and enters its guest with VMID~0. The other five are the same race around
+a rollover, and they are worse than the commit message describes: the vCPU keeps a VMID of the old
+generation whose index the allocator has since given to another VM, so two VMs use one index and one
+finds the other's TLB entries, a breach of isolation between VMs. The fix closes all six. Removing
+the TLB flush or the reserved VMIDs from the rollover breaks isolation as well, so both are needed.
+The explicit check \texttt{old\_active\_vmid != 0} on the fast path is not: with sequentially
+consistent memory, the compare-and-swap returns 0 in that case and the code takes the locked path
+anyway. Whether it matters under Arm's weaker memory model is outside the model.
+
+\paragraph{GPU against CPU.}
+Table~\ref{tab:vmidgpu} compares the GPU sweep with the same search on all CPU threads of the same
+machine, on two machines: the RTX 2070 SUPER of Section~\ref{sec:eval} with 16 threads, and an
+H100 PCIe (80\,GB) with 20 cores. Both searches stop where the property breaks and keep their states
+in memory; the times cover the search alone, without copying the states back from the GPU, without
+the checker and without grouping counterexamples. Every complete GPU search found exactly the
+states of the CPU search. The GPU states are 206 bits, kept as four 64-bit words; the seen set is a
+hash table that holds a fingerprint and the index of each state, because a state is too large for
+one atomic operation. The H100 machine's CPU cores are slower than those of the first machine (147
+against 91 seconds for the same search), so its speed-up also reflects a weaker CPU; compared GPU
+with GPU, the H100 is 3.2 to 3.5 times faster than the RTX 2070 SUPER. Checking a certificate of 26 million states takes 2.3 to 3.2 minutes on one CPU thread,
+far longer than the GPU search: the checker, now the slowest part, is the part to make parallel.
+The variant without the TLB flush does not fit the memory of the CPU machines we used: on the CPU
+it stopped after 600 million states and 190\,GB, while the H100 reached $10^9$ states in 30\,s and had found 44 million breaking steps when its memory was full.
+
+\begin{table}[t]
+  \centering
+  \caption{The VMID searches, GPU against all CPU threads of the same machine. Search only, in
+  seconds.}
+  \label{tab:vmidgpu}
+  \small\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrrrr}
+    \toprule
+    & & \multicolumn{3}{c}{RTX 2070 SUPER machine} & \multicolumn{3}{c}{H100 PCIe machine} \\
+    \cmidrule(lr){3-5}\cmidrule(lr){6-8}
+    Variant & States & CPU (16) & GPU & Speed-up & CPU (20) & GPU & Speed-up \\
+    \midrule
+    After fa808ed4 & 25{,}982{,}307 & 90.9 & 3.1 & 29$\times$ & 146.8 & 0.98 & 150$\times$ \\
+    Without the \texttt{!= 0} check & 55{,}594{,}682 & 224.4 & 6.5 & 35$\times$ & 278.1 & 1.84 & 151$\times$ \\
+    Before fa808ed4 & 39{,}903{,}275 & 145.0 & 4.6 & 31$\times$ & 191.2 & 1.32 & 145$\times$ \\
+    Forgets reserved VMIDs & 47{,}726{,}290 & 173.8 & 5.5 & 31$\times$ & 232.8 & 1.58 & 148$\times$ \\
+    No TLB flush & $>10^9$ & -- & --\textsuperscript{a} & -- & -- & 30.2\textsuperscript{b} & -- \\
+    \midrule
+    \multicolumn{8}{l}{\footnotesize \textsuperscript{a} more than the $6\cdot10^7$ states that fit the 8\,GB GPU.
+      \textsuperscript{b} stopped at $10^9$ states, the most that fit 80\,GB.} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 % ---------------------------------------------------------------------------
 \section{Use in Layered Proofs}
@@ -717,12 +889,18 @@ of executable functions, with the expensive search moved outside the prover and 
   as a theorem is possible but slower.
 \item \textbf{The models are miniatures.} Faithfulness to the real component is not established;
   it requires a refinement proof between the component and the model.
-\item \textbf{Memory.} Single states fit 32 bits and pairs 64 bits on one 8\,GB GPU; larger states
-  need a different seen set.
-\item \textbf{The control-plane models check a specification, not code,} and cover one pod and two
-  nodes; how fast a deleted pod is stopped is not checked.
+\item \textbf{Memory.} The page model's states fit 32 bits and its pairs 64 bits; the VMID model's
+  states take 206 bits and a hash table of fingerprints. The variant without a TLB flush exceeds
+  $10^9$ states, the most an 80\,GB GPU holds this way.
+\item \textbf{The control-plane models check a specification, not code.} The sweeps cover one pod
+  and two nodes and missed attacks outside their state space (Section~\ref{sec:design}); the
+  Isabelle proof covers any size but not liveness, so how fast a deleted pod is stopped is not checked.
 \item \textbf{The interrupt model is small.} It runs on the CPU, with timer values 1 and 2, one
   core, and timing only as ``interrupted during my turn''.
+\item \textbf{The VMID model} assumes sequentially consistent memory, so it does not cover the
+  weaker ordering of the relaxed atomics on Arm; it models the VHE configuration and does not destroy
+  VMs. Its certificates are checked by the Rust checker, not the one generated from Isabelle, and the
+  renaming of generations and its reductions are argued by hand.
 \item \textbf{Checker speed.} The checker uses a balanced tree in Standard ML and needs about 10\,s
   for 291{,}793 states; it is the first part to speed up.
 \end{itemize}
@@ -770,7 +948,10 @@ checker confirms each result. On models of a VM manager it proves invariants and
 values of any size within seconds, and refutes broken variants with concrete attacks. On a model of
 virtual interrupts it identifies the kernel rules separation depends on, and a rule for device
 interrupts that seL4 does not provide today. On the specification of a control plane it found two
-races, a start and a connect after the commit that forbids them, and proved the fixes. Next steps are a generic Isabelle locale that proves the checker once
+races, a start and a connect after the commit that forbids them, and proved the fixes; a proof of the
+same design in Isabelle for any size confirmed them and found three further gaps. On the VMID
+allocator of Linux KVM it proves the current code and lists every way the code before a 2025 fix
+breaks isolation. Next steps are a generic Isabelle locale that proves the checker once
 for every model (Section~\ref{sec:general}), proofs of symmetry, a cutoff for the sizes, a faster
 checker, and deriving the observation from the layer below.
 
@@ -792,6 +973,10 @@ checker, and deriving the observation from the layer below.
   systems. \emph{FLOPS}, 2010.
 \bibitem{ipdill96} C.~N.~Ip, D.~L.~Dill. Better verification through symmetry. \emph{Formal Methods
   in System Design} 9, 1996.
+\bibitem{linuxvmid} The Linux kernel. \texttt{arch/arm64/kvm/vmid.c}, the VMID allocator of KVM on
+  arm64. \url{https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git}.
+\bibitem{linuxfix} The Linux kernel. Commit fa808ed4e199, ``KVM: arm64: Ensure a VMID is allocated
+  before programming VTTBR\_EL2'', February 2025.
 \bibitem{klein09sel4} G.~Klein et al. seL4: formal verification of an OS kernel. \emph{SOSP}, 2009.
 \bibitem{lazic99} R.~Lazi\'c. \emph{A semantic study of data independence with applications to
   model checking}. DPhil thesis, University of Oxford, 1999.

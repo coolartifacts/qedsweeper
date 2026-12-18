@@ -14,10 +14,12 @@ pub mod models;
 pub mod packed;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+#[cfg(feature = "gpu")]
+pub mod gpu_vmid;
 pub mod pair;
 pub mod props;
 pub mod quiet;
 
 pub use explore::{explore, Limits, Reach};
 pub use model::{Domains, Model};
-pub use props::{check_invariant, check_separation, Kind, Report};
+pub use props::{all_counterexamples, check_invariant, check_separation, explore_until_break, group_breaks, Kind, Report};

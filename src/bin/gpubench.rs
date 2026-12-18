@@ -3,9 +3,15 @@
 //! For each case: search on the GPU, search with the same algorithm on all CPU threads,
 //! compare both sets of states, and confirm the GPU result with the small CPU checker.
 //!
-//! Usage: gpubench [--only inv|sep|sym|classes|pairs] [--cap N] [--sep-cap N] [--threads N]
+//! Usage: gpubench [--only inv|sep|sym|classes|pairs|vmid] [--cap N] [--sep-cap N] [--threads N]
+//!                 [--vmid-cap N] [--no-cpu] [--sweep-only]
+//!
+//! `--only vmid` runs the Linux VMID allocator model (not part of `all`: it takes minutes).
 
 use qedsweeper::gpu;
+use qedsweeper::gpu_vmid::{self, Prop, VmStatus};
+use qedsweeper::models::vmid::{self, Vmids};
+use qedsweeper::{all_counterexamples, certify, explore as cpu_search, explore_until_break, group_breaks, Limits, Model};
 use qedsweeper::packed::{self, Params, Run, Status};
 use qedsweeper::Kind;
 use std::time::Instant;
@@ -29,6 +35,9 @@ fn main() {
     let mut sep_cap: usize = 100_000_000;
     let mut only = String::from("all");
     let mut threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+    let mut vmid_cap: usize = 120_000_000;
+    let mut no_cpu = false;
+    let mut sweep_only = false;
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -37,6 +46,9 @@ fn main() {
             "--sep-cap" => sep_cap = it.next().and_then(|v| v.parse().ok()).expect("--sep-cap N"),
             "--only" => only = it.next().cloned().expect("--only inv|sep|sym|classes|pairs"),
             "--threads" => threads = it.next().and_then(|v| v.parse().ok()).expect("--threads N"),
+            "--vmid-cap" => vmid_cap = it.next().and_then(|v| v.parse().ok()).expect("--vmid-cap N"),
+            "--no-cpu" => no_cpu = true,
+            "--sweep-only" => sweep_only = true,
             _ => panic!("usage: gpubench [--only inv|sep|sym|classes|pairs] [--cap N] [--sep-cap N] [--threads N]"),
         }
     }
@@ -58,6 +70,11 @@ fn main() {
     }
     if only == "all" || only == "pairs" {
         wrong += pair_classes(sep_cap, threads);
+    }
+    if only == "vmid" && sweep_only {
+        wrong += vmid_sweeps(vmid_cap, threads);
+    } else if only == "vmid" {
+        wrong += vmid_cases(vmid_cap, threads, no_cpu);
     }
     println!("\n{} unexpected", wrong);
     std::process::exit(if wrong == 0 { 0 } else { 1 });
@@ -555,6 +572,191 @@ fn pair_classes(cap: usize, threads: usize) -> usize {
         for line in t {
             println!("    {line}");
         }
+    }
+    wrong
+}
+
+/// The Linux KVM arm64 VMID allocator (src/models/vmid.rs) on the GPU and on the CPU.
+fn vmid_cases(cap: usize, threads: usize, no_cpu: bool) -> usize {
+    let mut wrong = 0;
+    println!("\nLinux KVM arm64 VMID allocator. The GPU step must match the Rust step:");
+    let variants = [
+        ("after fa808ed4", Vmids::fixed()),
+        ("before fa808ed4", Vmids::before_fix()),
+        ("without the old_active != 0 check", Vmids { check_old_nonzero: false, ..Vmids::fixed() }),
+        ("without TLB flush on rollover", Vmids { tlbi_on_rollover: false, ..Vmids::fixed() }),
+        ("rollover forgets reserved VMIDs", Vmids { keep_reserved: false, ..Vmids::fixed() }),
+    ];
+    for (label, m) in &variants {
+        let r = cpu_search(m, &Limits { max_states: 300_000, max_commands: 100_000, threads });
+        let packed: Vec<[u64; 4]> = r.states.iter().map(vmid::pack).collect();
+        let mut bad = 0usize;
+        let mut first = None;
+        for (s, w) in r.states.iter().zip(&packed) {
+            if vmid::unpack(w) != *s {
+                bad += 1;
+                first.get_or_insert(format!("pack/unpack differ on {s:?}"));
+            }
+        }
+        let cmds = m.commands();
+        let mut steps = 0usize;
+        for (ci, c) in cmds.iter().enumerate() {
+            let g = gpu_vmid::step_batch(m, &packed, ci).expect("GPU step");
+            for (k, s) in r.states.iter().enumerate() {
+                let cpu = m.step(s, c);
+                let gpu = g[k].map(|w| vmid::canon(vmid::unpack(&w)));
+                steps += cpu.is_some() as usize;
+                if cpu != gpu {
+                    bad += 1;
+                    first.get_or_insert(format!("{c:?} on {s:?}: CPU {cpu:?}, GPU {gpu:?}"));
+                }
+            }
+        }
+        println!("  {label:<36} {} states, {steps} steps compared: {}", r.states.len(), if bad == 0 { "same".to_string() } else { format!("{bad} DIFFERENT") });
+        if let Some(f) = first {
+            println!("    first difference: {f}");
+            wrong += 1;
+        }
+    }
+    if wrong > 0 {
+        println!("The GPU step does not match: no search.");
+        return wrong;
+    }
+
+    let cases = [
+        ("after fa808ed4, isolation", Vmids::fixed(), Prop::Isolated, Kind::Proven),
+        ("after fa808ed4, unique VMIDs", Vmids::fixed(), Prop::Unique, Kind::Proven),
+        ("after fa808ed4, not shared", Vmids::fixed(), Prop::NotShared, Kind::Proven),
+        ("without the old_active != 0 check", Vmids { check_old_nonzero: false, ..Vmids::fixed() }, Prop::Isolated, Kind::Proven),
+        ("before fa808ed4, isolation", Vmids::before_fix(), Prop::Isolated, Kind::Refuted),
+        ("without TLB flush on rollover", Vmids { tlbi_on_rollover: false, ..Vmids::fixed() }, Prop::Isolated, Kind::Refuted),
+        ("rollover forgets reserved VMIDs", Vmids { keep_reserved: false, ..Vmids::fixed() }, Prop::Isolated, Kind::Refuted),
+    ];
+    println!(
+        "\n{:<36} {:<9} | {:<9} {:>11} {:>6} {:>10} {:>10} {:>8} {:<5} {:<9} {:>9}",
+        "case", "expected", "result", "states", "levels", "GPU ms", "CPU ms", "speed-up", "same", "checked", "check ms"
+    );
+    let mut details = Vec::new();
+    for (label, m, prop, expected) in cases {
+        let pred = move |s: &vmid::St| prop.holds(s);
+        let kind = |b: &vmid::St, c: &vmid::Cmd, a: &vmid::St| m.kind(b, c, a);
+        let (g, gpu_time) = match gpu_vmid::explore(&m, prop, cap as u32) {
+            Ok(r) => r,
+            Err(e) => {
+                println!("{label:<36} {e}");
+                wrong += 1;
+                continue;
+            }
+        };
+        if g.status != VmStatus::Complete {
+            println!("{label:<36} {:<9} | {:<9} {:>11} GPU search stopped: {:?}", format!("{expected:?}"), "Undecided", g.states.len(), g.status);
+            wrong += (expected != Kind::Undecided) as usize;
+            continue;
+        }
+        // Above this size the CPU side does not fit in memory: only the GPU's own counts.
+        let huge = g.states.len() > 200_000_000;
+        // The CPU checks the GPU's result.
+        let t1 = Instant::now();
+        let (result, checked, same_breaks) = if huge {
+            println!("    {label}: {} states, {} steps into {} broken states (GPU counts; too large for the CPU check)", g.states.len(), g.breaks, g.broken);
+            (if g.violation.is_some() { Kind::Refuted } else { Kind::Undecided }, "GPU only", true)
+        } else if g.violation.is_none() {
+            let states: Vec<vmid::St> = g.states.iter().map(|w| vmid::canon(vmid::unpack(w))).collect();
+            let distinct = states.iter().collect::<std::collections::HashSet<_>>().len() == states.len();
+            let ok = distinct && certify::invariant(&m, &states, &pred).is_ok();
+            (if ok { Kind::Proven } else { Kind::Undecided }, if ok { "certified" } else { "REJECTED" }, true)
+        } else {
+            let reach = g.to_reach(&m);
+            let rep = group_breaks(&m, &reach, &pred, &kind, threads, t1);
+            let same = rep.detail.contains(&format!("({} steps into {} broken states", g.breaks, g.broken));
+            details.push((label, rep));
+            (Kind::Refuted, "grouped", same)
+        };
+        let check_ms = t1.elapsed().as_millis();
+        // The same search on all CPU threads.
+        let (cpu_ms, same_states) = if no_cpu || huge {
+            ("-".to_string(), true)
+        } else {
+            let lim = Limits { max_states: cap, max_commands: 100_000, threads };
+            let t2 = Instant::now();
+            let c = all_counterexamples(&m, pred, kind, &lim);
+            let ms = t2.elapsed().as_millis();
+            (ms.to_string(), c.kind == result && c.states == g.states.len())
+        };
+        let same = same_states && same_breaks;
+        let ok = result == expected && same;
+        wrong += !ok as usize;
+        let speed = cpu_ms.parse::<f64>().map(|c| format!("{:.1}x", c / (gpu_time.as_secs_f64() * 1000.0).max(1e-9))).unwrap_or("-".into());
+        println!(
+            "{label:<36} {:<9} | {:<9} {:>11} {:>6} {:>10} {:>10} {:>8} {:<5} {:<9} {:>9}{}",
+            format!("{expected:?}"),
+            format!("{result:?}"),
+            g.states.len(),
+            g.levels,
+            gpu_time.as_millis(),
+            cpu_ms,
+            speed,
+            if same { "yes" } else { "NO" },
+            checked,
+            check_ms,
+            if ok { "" } else { "  <-- UNEXPECTED" }
+        );
+    }
+    for (label, rep) in details {
+        println!("\n{label}: {}", rep.detail);
+        for line in rep.trace {
+            println!("    {line}");
+        }
+    }
+    wrong
+}
+
+/// The VMID searches alone, GPU against CPU: the same search (stopping where the property first
+/// breaks), states kept in memory, no checker and no grouping. Copying the GPU's states back to the
+/// host is not counted. Cases above 200 million states run on the GPU only.
+fn vmid_sweeps(cap: usize, threads: usize) -> usize {
+    let cases = [
+        ("after fa808ed4, isolation", Vmids::fixed(), Prop::Isolated),
+        ("without the old_active != 0 check", Vmids { check_old_nonzero: false, ..Vmids::fixed() }, Prop::Isolated),
+        ("before fa808ed4, isolation", Vmids::before_fix(), Prop::Isolated),
+        ("rollover forgets reserved VMIDs", Vmids { keep_reserved: false, ..Vmids::fixed() }, Prop::Isolated),
+        ("without TLB flush on rollover", Vmids { tlbi_on_rollover: false, ..Vmids::fixed() }, Prop::Isolated),
+    ];
+    println!("\nVMID searches alone (no checker), {threads} CPU threads.\n");
+    println!("{:<36} {:>12} {:>6} {:>10} {:>10} {:>8} {:<5} {}", "case", "states", "levels", "GPU ms", "CPU ms", "speed-up", "same", "GPU status");
+    let mut wrong = 0;
+    for (label, m, prop) in cases {
+        let pred = move |s: &vmid::St| prop.holds(s);
+        let (g, gpu_time) = match gpu_vmid::explore(&m, prop, cap as u32) {
+            Ok(r) => r,
+            Err(e) => {
+                println!("{label:<36} {e}");
+                wrong += 1;
+                continue;
+            }
+        };
+        let n = g.states.len();
+        let levels = g.levels;
+        let broken = if g.violation.is_some() { format!("broken: {} steps into {} states", g.breaks, g.broken) } else { "property holds".into() };
+        let status = format!("{:?}, {broken}", g.status);
+        drop(g);
+        if n > 200_000_000 || n >= cap {
+            println!("{label:<36} {n:>12} {:>6} {:>10} {:>10} {:>8} {:<5} {status}", levels, gpu_time.as_millis(), "-", "-", "-");
+            continue;
+        }
+        let t0 = Instant::now();
+        let c = explore_until_break(&m, &pred, &Limits { max_states: cap, max_commands: 100_000, threads });
+        let cpu_time = t0.elapsed();
+        let same = c.complete && c.states.len() == n;
+        wrong += !same as usize;
+        println!(
+            "{label:<36} {n:>12} {:>6} {:>10} {:>10} {:>7.1}x {:<5} {status}",
+            levels,
+            gpu_time.as_millis(),
+            cpu_time.as_millis(),
+            cpu_time.as_secs_f64() / gpu_time.as_secs_f64().max(1e-9),
+            if same { "yes" } else { "NO" }
+        );
     }
     wrong
 }
