@@ -1,6 +1,7 @@
 //! The test cases, each with its expected result. Used by `main` and by the tests.
 
 use crate::abstraction::{class_test, samples_u32};
+use crate::models::lifecycle::Lifecycle as L;
 use crate::models::{bounds, counter, dma, irq, pages, vtimer};
 use crate::{check_invariant, check_separation, Kind, Limits, Report};
 
@@ -144,6 +145,105 @@ pub fn all() -> Vec<Case> {
             property: "VMs and driver separated",
             expected: Kind::Refuted,
             run: |l| check_separation(&irq::Irq { only_running: false, ..irq::Irq::all_rules() }, l),
+        },
+        // ---- Pod life cycle (qed8s O1, O3, O5, O6, P6), on the design ----
+        Case {
+            name: "life cycle, rules of the spec",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&L::spec(), L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, old O5, as it was stated",
+            layer: "orchestrator design",
+            property: "old O5: desired when check began",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&L::old_spec(), L::old_o5_ok, l),
+        },
+        Case {
+            name: "life cycle, old O5 against design rule 8",
+            layer: "orchestrator design",
+            property: "no start after a committed delete",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L::old_spec(), L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, no used-ID check",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { used_check: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, used-ID check only for exec",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&L { used_check_exec_only: true, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, no version check",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&L { version_check: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, no used-ID and no version check",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { used_check: false, version_check: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, object IDs reused",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { no_id_reuse: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, no key check",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { key_check: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, node agent uses a cache",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&L { fresh_read: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, cache with the old O5",
+            layer: "orchestrator design",
+            property: "old O5: desired when check began",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { fresh_read: false, ..L::old_spec() }, L::old_o5_ok, l),
+        },
+        Case {
+            name: "life cycle, restart keeps instance ID",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { new_instance_ids: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, delivered requests forgotten",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { remember_delivered: false, ..L::spec() }, L::spec_ok, l),
+        },
+        Case {
+            name: "life cycle, exec not checked in the log",
+            layer: "orchestrator design",
+            property: "O1a-c, O5, O6, P6",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&L { exec_committed: false, ..L::spec() }, L::spec_ok, l),
         },
         Case {
             name: "DMA, with H-smmu",

@@ -114,7 +114,7 @@ qedsweeper is meant as one tool per layer in the qed8s proof layers. The classes
 - **What a pod sees is still defined in the model.** In qed8s it must come from the basis of the layer below.
 - **Memory:** single states up to 32 bits, pairs up to 64 bits, on one 8 GB GPU.
 - **Checker speed:** about 10 s for 291,793 class states, 2.3 s for 61,783 pairs (balanced tree in Standard ML). Fine for now, the first thing to speed up.
-- **Two models so far:** the page handling of a VM manager (GPU and Isabelle), and interrupts of three VMs on one core (CPU only, small values; qed8s OP1).
+- **Three models so far:** the page handling of a VM manager (GPU and Isabelle), interrupts of three VMs on one core (CPU only, small values; qed8s OP1), and the pod life cycle of the qed8s design (CPU only, small sizes).
 - **Ending branches by containment:** a later, stronger form ends a branch when its class lies inside a class already explored.
 
 ## 11. Results so far
@@ -128,6 +128,7 @@ qedsweeper is meant as one tool per layer in the qed8s proof layers. The classes
 | Separation, values of any size, 2 pods x 2 slots, 4 pages | 61,783 pairs per observing pod | Isabelle checker 2.3 s | Proven |
 | No wipe, no scrub, allocator bug, too few pages | 2 to 4 steps | milliseconds | Refuted, with real attacks |
 | Interrupts of A, B and driver VM D on one core, with the kernel rules and "only interrupts of the running VM" | 1.3 million pairs, CPU | 6.7 s | Proven; each rule left out gives an attack |
+| Pod life cycle on the qed8s design (O1, O5, O6, P6): signed actions, log, controller, node agents | 45,621 states, CPU | 0.2 s | Proven; each rule left out gives an attack; found a race between design rule 8 and the old SPEC O5, now fixed by a conditional start |
 
 Machine: RTX 2070 SUPER (8 GB), 16 CPU threads. Raw output: `gpu-*-results.txt`.
 

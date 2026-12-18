@@ -1,12 +1,14 @@
 //! Runs all test cases and prints a table. Exit code 1 if a result differs from the expected one.
 //!
-//! Usage: qedsweeper [--max-states N] [--threads N] [--verbose]
+//! Usage: qedsweeper [--max-states N] [--threads N] [--only PREFIX] [--verbose]
+//! `--only` runs only the cases whose name starts with PREFIX.
 
 use qedsweeper::{cases, Kind, Limits};
 
 fn main() {
     let mut lim = Limits::default();
     let mut verbose = false;
+    let mut only = String::new();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -14,8 +16,9 @@ fn main() {
             "--max-states" => lim.max_states = it.next().and_then(|v| v.parse().ok()).expect("--max-states N"),
             "--threads" => lim.threads = it.next().and_then(|v| v.parse().ok()).expect("--threads N"),
             "--verbose" => verbose = true,
+            "--only" => only = it.next().cloned().expect("--only PREFIX"),
             _ => {
-                eprintln!("usage: qedsweeper [--max-states N] [--threads N] [--verbose]");
+                eprintln!("usage: qedsweeper [--max-states N] [--threads N] [--only PREFIX] [--verbose]");
                 std::process::exit(2);
             }
         }
@@ -27,7 +30,12 @@ fn main() {
     );
     let mut wrong = 0;
     let mut details = Vec::new();
+    let mut count = 0;
     for (n, case) in cases::all().iter().enumerate() {
+        if !case.name.starts_with(only.as_str()) {
+            continue;
+        }
+        count += 1;
         let r = (case.run)(&lim);
         let ok = r.kind == case.expected;
         if !ok {
@@ -62,6 +70,6 @@ fn main() {
             println!("     {line}");
         }
     }
-    println!("\n{} cases, {} as expected, {} unexpected", cases::all().len(), cases::all().len() - wrong, wrong);
+    println!("\n{} cases, {} as expected, {} unexpected", count, count - wrong, wrong);
     std::process::exit(if wrong == 0 { 0 } else { 1 });
 }

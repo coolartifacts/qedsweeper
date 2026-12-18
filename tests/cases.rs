@@ -12,8 +12,8 @@ fn every_case_gives_the_expected_result() {
     let lim = limits();
     let mut wrong = Vec::new();
     for case in cases::all() {
-        // The interrupt model is larger: up to about 500,000 pairs per observer.
-        let r = if case.name.starts_with("interrupts") { (case.run)(&Limits::default()) } else { (case.run)(&lim) };
+        // The interrupt and life cycle models are larger than the test limit.
+        let r = if case.name.starts_with("interrupts") || case.name.starts_with("life cycle") { (case.run)(&Limits::default()) } else { (case.run)(&lim) };
         if r.kind != case.expected {
             wrong.push(format!("{}: expected {:?}, got {:?} ({})", case.name, case.expected, r.kind, r.detail));
         }

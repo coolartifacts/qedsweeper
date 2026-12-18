@@ -86,6 +86,39 @@ What it means for qed8s:
 
 Limits: timer values 1 and 2 only (values of any size: next step, as for the pages), CPU checker only (not yet GPU or Isabelle), timing only as "interrupted during my turn", one core, the VMM runs within its VM's turn.
 
+## Pod life cycle (qed8s O1, O3, O5, O6, P6; 18 December 2026)
+
+`src/models/lifecycle.rs`, cases 19 to 32. This checks the qed8s design (`SPEC.md` sections 5 and 7), not code: one Pod object with its owner and a second owner, the API front end and the log, a controller, the scheduler, and the node agents of two nodes. The network keeps every signed action and may submit it again at any time; the scheduler places instances anywhere; the node VM may kill instances. Hypotheses from below: the log is linearizable (O2), signatures cannot be forged, messages between proven parts are authenticated (O7). All values are labels that are only compared.
+
+**Finding, now fixed in the qed8s SPEC (decision D9).** The old O5 fixed the state the node agent reads when its check *begins*. The model found that a start could then follow a committed delete or update: the check begins, the delete commits, the check finishes and starts the pod. That met the old O5 but broke design rule 8 ("nothing restarts after a committed delete"). Since 18 December 2026 a start is a conditional log entry `Started(p, n)`, accepted only if the instance is still desired; with it, rule 8 is proven.
+
+| Case | States | Result | Attack found |
+|---|---|---|---|
+| rules of the spec (conditional start) | 45,621 | **Proven**, certified | |
+| old O5, as it was stated | 57,305 | Proven, certified | |
+| old O5 against design rule 8 | 57,305 | **Refuted** | check begins, an update (or delete) commits, the check finishes and starts the old instance |
+| no used-ID check | 57,845 | Refuted | a signed exec request is accepted twice |
+| used-ID check only for exec | 45,621 | **Proven**, certified | |
+| no version check (used-ID check kept) | 53,577 | **Proven**, certified | |
+| no used-ID check and no version check | 161,101 | Refuted | a signed update is replayed and applied twice |
+| object IDs reused after delete | 46,527 | Refuted | create, delete, create: the deleted pod is live again |
+| no key check | 53,541 | Refuted | the other owner deletes the pod |
+| node agent uses a cache | 144,191 | **Proven**, certified | |
+| cache, with the old O5 | 214,543 | Refuted | the cache says "desired"; an update commits; the start uses the cache |
+| restart keeps the instance ID | 222,477 | Refuted | an exec signed for the first run is delivered to the restarted run |
+| delivered requests forgotten | 51,533 | Refuted | one exec request is delivered twice |
+| exec not checked in the log | 57,045 | Refuted | an exec request is delivered before it is committed |
+
+Full output with all attack traces: `lifecycle-results.txt` (`qedsweeper --only "life cycle"`).
+
+What else it shows:
+- **With the conditional start, the node agent may cache the state:** the log checks every start again, so a stale cache can only delay a start, not cause a wrong one. With the old O5, the same cache broke O5.
+- **Which rules carry which weight.** For create, update and delete, the used-ID check is redundant: never-reused object IDs and the version check already stop replays. It is needed for exec (and logs, debug), which have no version. Removing both the used-ID and the version check lets a replayed update apply twice. The version check is still needed for the owner's intent (an action applies to the version the owner saw), which these safety properties do not express.
+
+**Larger size** (4 action IDs, 3 instance IDs; run before the SPEC change): the old rules were proven with 6,613,977 states in 43 s (certified), the conditional start with 4,824,547 states; the variants run had the same verdicts as above.
+
+Limits: one object, 2 nodes, versions 0 to 2, small numbers of action and instance IDs (a cutoff for larger numbers is open); reconnects (O9), liveness (O3) and how fast a deleted pod is stopped are not checked; CPU only.
+
 ## GPU version (17 December 2026)
 
 The page model, packed into one 32-bit number per state (`src/packed.rs`), with the same step function in CUDA (`gpu/pages.cu`). The property: no physical page is mapped into two slots. The search runs entirely on the card: a bit array with one bit per possible state (512 MB for 32 bits), and one kernel launch per command over the whole frontier.

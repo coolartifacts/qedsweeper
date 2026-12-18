@@ -1,0 +1,720 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,decorations.pathmorphing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}\urlstyle{same}\sloppy
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{definition}{Definition}
+\newcommand{\todo}[1]{\textcolor{red!70!black}{[#1]}}
+\newcommand{\cmd}[1]{\textsf{#1}}
+\newcommand{\Reach}{\mathit{Reach}}
+\newcommand{\view}{\mathit{view}}
+\newcommand{\step}{\mathit{step}}
+
+\title{qedsweeper: Exhaustive State Sweeps on the GPU,\\Confirmed by a Checker Proven in Isabelle}
+\author{Max Grau Stenzel\\Cool Artifacts SAS, France\\\texttt{max@coolartifacts.io}}
+\date{Draft, \today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Proofs that a system never reaches a bad state, or that one part of it cannot influence another,
+spend most of their manual effort on one task: finding an inductive invariant that describes every
+reachable state. Explicit-state model checking finds this set automatically, but only for bounded
+models, and its implementation must be trusted. We present \emph{qedsweeper}, which uses an
+untrusted search to find the invariant and a proven checker to confirm it. A GPU sweeps every
+reachable state of a model and emits the set it found as a certificate; a checker, proven sound in
+Isabelle/HOL and extracted by code generation, accepts or rejects it, so the search itself needs no
+proof. Values of unbounded size are handled by a finite \emph{class graph}, justified by one
+Isabelle \emph{edge theorem} per command: renaming values commutes with the step.
+Noninterference is reduced to an invariant of a self-composed pair graph, whose pairs are stored up
+to their pattern of equal values, which we prove is enough for values of any size. Every run ends
+in one of three results: \emph{Proven} (certificate accepted), \emph{Refuted} (a counterexample,
+replayed with concrete values) or \emph{Undecided} (limits reached, or classes too coarse, which
+triggers refinement). The method applies to invariants and noninterference of any transition
+system whose values can be grouped into classes with such edge theorems. We evaluate it on
+components of a hypervisor. On models of a VM manager's page handling, the sweep visits 54.6
+million states in 0.46\,s on a consumer GPU, 20 times faster than 16 CPU threads; symmetry
+reduction removes 12 to 46 times the states; and separation for page contents of any size is proven
+with certificates of up to 61{,}783 pairs, checked in 2.3\,s. A model of virtual interrupts on seL4
+shows that three save-and-restore rules of the kernel are each necessary, and that device
+interrupts must be held back until the owning virtual machine runs.
+\end{abstract}
+
+% ---------------------------------------------------------------------------
+\section{Introduction}
+
+A container platform that runs workloads of different owners on shared hardware must keep them
+apart: no workload may read, change or infer another's data. On a verified microkernel such as
+seL4~\cite{klein09sel4,murray13infoflow}, the kernel's part of this guarantee is proven. The
+components above it are not: the VM manager that maps memory into virtual machines, the code that
+switches virtual timers and interrupts, the drivers that move data between devices and VMs. Each of
+them can break separation, and each would need its own proof.
+
+Interactive proofs of such components are expensive. Most of the effort goes into finding the
+inductive invariant: a description of every state the component can reach, strong enough to imply
+the property and preserved by every operation. Model checkers find this set automatically, by
+visiting every reachable state, but only for finite and small models, and a bug in the model checker
+can turn a false property into a ``proof''.
+
+qedsweeper takes the automatic search from model checking and the trust from the theorem prover:
+
+\begin{itemize}
+\item \textbf{The sweep is untrusted and fast.} It runs on a GPU, one thread per state and command,
+  and writes the set of reachable states as a certificate.
+\item \textbf{The checker is small and proven.} It checks that the certificate contains the
+  initial state, is closed under every command, and satisfies the property. Its soundness is a
+  theorem in Isabelle/HOL~\cite{nipkow02isabelle}, and it runs as code generated from the
+  proof~\cite{haftmann10codegen}.
+\item \textbf{Unbounded values are handled by classes.} One edge theorem per command shows that
+  the finite class graph covers the infinite real graph. The set of reachable classes is the
+  inductive invariant, found by the sweep, not written by hand.
+\item \textbf{Separation is an invariant of pairs.} With self-composition~\cite{barthe04selfcomp},
+  noninterference becomes a property of single states of a pair graph, so the same sweep and the
+  same kind of checker apply.
+\end{itemize}
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item An architecture in which an untrusted GPU state-space sweep produces certificates for a
+  checker proven in Isabelle, with three outcomes: proven, refuted with a replayed attack, or
+  undecided with a refinement step (Sections~\ref{sec:overview} and~\ref{sec:sweep}).
+\item Class graphs justified by edge theorems (renaming commutes with the step), which extend the
+  results from a finite model to values of any size (Section~\ref{sec:classes}).
+\item A reduction of noninterference for values of any size to a finite pair graph over patterns
+  of equal values, with a proven checker (Section~\ref{sec:pairs}).
+\item An evaluation on models of a VM manager and a case study on virtual interrupts in seL4 that
+  identifies the kernel rules separation depends on, and one rule seL4 does not provide today
+  (Sections~\ref{sec:eval} and~\ref{sec:irq}).
+\item The conditions under which the method applies to other models, and where it does not
+  (Section~\ref{sec:general}).
+\end{enumerate}
+
+qedsweeper is open source under Apache-2.0 or MIT: \url{https://github.com/coolartifacts/qedsweeper}.
+
+% ---------------------------------------------------------------------------
+\section{Setting}
+\label{sec:setting}
+
+A \emph{model} is a deterministic state machine $M = (S, s_0, C, \step)$ with a finite set of
+commands $C$ and a partial step function $\step : S \times C \rightharpoonup S$; a command that
+fails is refused and changes nothing. $\Reach(M)$ is the least set containing $s_0$ and closed under
+$\step$. An \emph{invariant} $P \subseteq S$ holds if $\Reach(M) \subseteq P$.
+
+\paragraph{Separation.}
+Each command belongs to a domain (a pod, the scheduler, a driver VM), and a policy
+${\rightsquigarrow}$ says which domain may influence which. An observer $u$ sees
+$\view_u(s)$ of a state $s$. Following the unwinding view of noninterference~\cite{goguen82,rushby92},
+we compose the model with itself~\cite{barthe04selfcomp}: a pair $(s, t)$ steps by command $c$ of
+domain $d$ to $(\step(s,c), \step(t,c))$ if $d \rightsquigarrow u$, and to $(\step(s,c), t)$
+otherwise. Run~1 does every command; run~2 only those that may reach $u$. Separation for $u$ holds if
+\[
+  \forall (s,t) \in \Reach(M \times_u M).\quad \view_u(s) = \view_u(t),
+\]
+that is, an invariant of the pair graph. This formulation needs a transitive policy; we return to
+this in Section~\ref{sec:irq}.
+
+\paragraph{Running example.}
+A VM manager hands out physical pages to the slots of pods. \cmd{Map}~$f$ gives slot $f$ the lowest
+free page, wiping it first if the option \emph{wipe} is set; \cmd{Unmap}~$f$ releases the page,
+clearing it if \emph{scrub} is set; \cmd{Write}~$f~v$ stores value $v$ in the page of slot $f$. A
+pod sees, for each of its slots, whether it is mapped and what the page holds. The invariants are
+``no page is mapped twice'' and ``every free page holds 0''; the separation property is that no pod
+learns anything about another pod's actions.
+
+% ---------------------------------------------------------------------------
+\section{Overview}
+\label{sec:overview}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/overview.pdf}
+  \caption{Overview. The model and the theorems live in Isabelle. The sweep, on GPU and CPU, is not
+  trusted: it produces a certificate, which the checker generated from Isabelle accepts or
+  rejects.}
+  \label{fig:overview}
+\end{figure}
+
+Figure~\ref{fig:overview} shows the parts. The model is written once in Isabelle, for an arbitrary
+type of values. Isabelle proves the edge theorems and the soundness of the checker, and exports the
+checker as Standard ML. The sweep is a separate program in CUDA and Rust that knows the same step
+function. A run proceeds as follows:
+
+\begin{enumerate}
+\item Choose the sizes (pods, slots, pages), the property, the classes and the reductions.
+\item Sweep: the GPU visits every reachable class state, level by level. The CPU runs the same
+  algorithm, and both sets must be equal.
+\item If a bad state is reached, replay its path with concrete values. If the property breaks, the
+  result is \textbf{Refuted}, with the run as the attack. If not, the classes are too coarse: the
+  result is \textbf{Undecided} and the classes are split.
+\item Otherwise, write the certificate. If the generated checker accepts it, the result is
+  \textbf{Proven}. As a check on the setup, every benchmark also feeds the checker the certificate
+  with one state removed, which it must reject.
+\end{enumerate}
+
+\begin{table}[t]
+  \centering
+  \caption{What is trusted.}
+  \label{tab:trust}
+  \small\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lll}
+    \toprule
+    Part & Status & Size \\
+    \midrule
+    Model, properties, observation & specification & in the theories \\
+    Edge and soundness theorems & proven in Isabelle/HOL & 622 lines of theory \\
+    Checker & proven, runs as generated code & generated \\
+    Isabelle kernel, code generator, Poly/ML & trusted & standard \\
+    Glue that passes settings and certificate & trusted & 20 lines of SML each \\
+    GPU and CPU sweep, packing, reductions & \textbf{untrusted} & about 1{,}400 lines \\
+    Symmetry reduction & tested, not yet proven & see Section~\ref{sec:sym} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Table~\ref{tab:trust} lists what must be trusted. The sweep, the most complex and fastest-changing
+part, is not on the list: a wrong sweep can only make the checker reject.
+
+% ---------------------------------------------------------------------------
+\section{The Sweep on the GPU}
+\label{sec:sweep}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/gpu-sweep.pdf}
+  \caption{One level of the sweep. One kernel per command; each thread applies the command to one
+  state of the frontier, marks the result in the seen set with one atomic operation, and appends it
+  to the next frontier only if it was new.}
+  \label{fig:sweep}
+\end{figure}
+
+\paragraph{State layout.}
+A state of the page model is packed into one 32-bit word: three bits per slot (0 for unmapped,
+$k{+}1$ for page $k$), followed by the content of each page. A pair of runs is one 64-bit word.
+
+\paragraph{Levels.}
+The sweep is breadth-first (Figure~\ref{fig:sweep}). The frontier holds the states found in the last
+level; for each command, one kernel launch applies the command to every frontier state. Each state
+records its parent and command, so the path to any state can be replayed.
+
+\paragraph{Seen set.}
+For single states, the seen set is a bit array over all $2^{32}$ states (512\,MB). For pairs, it is
+an open-addressing hash table whose slots are claimed with compare-and-swap. A state is marked with
+one atomic operation, and only the thread that marks it first appends it to the next frontier.
+Every other branch that reaches the same state ends there. This turns the infinite tree of runs into
+a finite graph, and makes the GPU's lack of deep recursion irrelevant.
+
+\paragraph{End.}
+The sweep stops when a level adds no new state (complete), when a bad state is found (the smallest
+index wins, so the result is deterministic), or when a capacity is reached (undecided).
+
+\paragraph{CPU twin.}
+The same algorithm runs on CPU threads. It cross-checks every GPU result during development and is
+used where no GPU is present.
+
+% ---------------------------------------------------------------------------
+\section{Values of Any Size: Class Graphs}
+\label{sec:classes}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/two-graphs.pdf}
+  \caption{The real graph, infinite for unbounded values, and the finite class graph. An edge
+  theorem states that every real step is matched by a step of the class graph.}
+  \label{fig:graphs}
+\end{figure}
+
+A page can hold any natural number, so the real state graph is infinite. The sweep explores a finite
+\emph{class graph} instead (Figure~\ref{fig:graphs}). In the page model, a value is replaced by its
+class, \textsf{Zero} or \textsf{Nonzero}.
+
+The model is written once, polymorphic in the type of values $'v$; the value written by a wipe is a
+parameter $z$. For a function $h : {'v} \to {'w}$, $\mathit{rename}~h$ applies $h$ to every value in
+a state. The central fact is that the step does not look at values except to copy them:
+
+\begin{theorem}[Edge theorem, \texttt{edge}]
+For every $h$, configuration $p$, state $s$ and command $c$:
+\[
+  \step_p\,(h\,z)\,(\mathit{rename}\,h\,s)\,(\mathit{map\_cmd}\,h\,c)
+  \;=\; \mathit{map\_option}\,(\mathit{rename}\,h)\,(\step_p\,z\,s\,c).
+\]
+\end{theorem}
+
+It is proven once per command (\cmd{Map}, \cmd{Unmap}, \cmd{Write}) and is independent of the
+sizes. By induction over reachability, it lifts to runs (\texttt{reach\_rename}); with
+$h = \mathit{class\_of}$, every reachable real state maps to a reachable class state
+(\texttt{classes\_cover}).
+
+\paragraph{The checker.}
+The checker \texttt{check} takes a list of class states. It accepts if the initial class state is in
+the list, every command applied to every listed state (with every class as the written value)
+yields a listed state or is refused, and every listed state is good. Membership uses a balanced
+tree.
+
+\begin{theorem}[\texttt{certificate\_sound}]
+If $\mathtt{check}~p~\mathit{xs}$ holds and $s \in \Reach_p(0)$ over natural numbers, then no page
+is mapped twice in $s$ and every free page of $s$ holds 0.
+\end{theorem}
+
+The theorem quantifies over real states with values of any size, and over every certificate. The
+list itself is the inductive invariant; nobody writes it down.
+
+\paragraph{Why a missing state is caught.}
+The checker never searches; it only computes the successors of the states it is given, with the
+same function \texttt{step} that the theorems are about. It does not trust the edges the sweep
+found, only its list. The proof that the list contains every reachable class state
+(\texttt{check\_closed}) is an induction over reachability: the initial state is in the list, and
+if a reachable state is in the list, so is each of its successors, because the checker tried every
+command on it. Seen from the other side (Figure~\ref{fig:gap}): if the sweep misses a reachable
+state, take a path to it from the initial state and the first missing state on that path. Its
+predecessor is in the list, the checker computes the missing state as its successor, does not find
+it, and rejects. The checker never fills a gap; a rejection gives no result, and the search is
+repeated. States that are listed but not reachable are harmless as long as they are good. This is
+why the sweep may be fast and unverified: the hard part, finding the invariant, is done outside the
+prover, and only the easy part, checking it, needs a proof.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[font=\footnotesize, st/.style={circle, draw, minimum size=7mm, inner sep=0pt},
+      >={Latex}]
+    \node[st, fill=blue!12] (s0) at (0,0) {$s_0$};
+    \node[st, fill=blue!12] (s1) at (2,0.8) {$s_1$};
+    \node[st, draw=red!70!black, dashed, text=red!70!black] (s2) at (2,-0.8) {$s_2$};
+    \node[st, fill=blue!12] (s3) at (4,0.8) {$s_3$};
+    \draw[->] (s0) -- node[above left] {$a$} (s1);
+    \draw[->, red!70!black, thick] (s0) -- node[below left] {$b$} (s2);
+    \draw[->] (s1) -- node[above] {$c$} (s3);
+    \node[draw, rounded corners, fill=gray!8, align=left, anchor=west] at (5.3,0.6)
+      {certificate from the sweep:\\ $\{s_0, s_1, s_3\}$};
+    \node[align=left, anchor=west, text=red!70!black] at (5.3,-0.7)
+      {checker: $\mathit{step}(s_0, b) = s_2 \notin$ list\\ $\Rightarrow$ \textbf{rejected}};
+  \end{tikzpicture}
+  \caption{The sweep missed $s_2$. The checker applies every command to every listed state, computes
+  $s_2$ as a successor of $s_0$, does not find it in the list, and rejects. A missing state deeper in
+  the graph is caught in the same way at the first missing state of a path to it.}
+  \label{fig:gap}
+\end{figure}
+
+\paragraph{Refinement.}
+Starting with a single class (``any value''), the sweep reaches a bad class state at once: a free
+page that may be nonzero. Replayed with concrete values, the path does not break the property, so
+the result is undecided and the class is split into \textsf{Zero} and \textsf{Nonzero}, after which
+the result is final. This is a small instance of counterexample-guided abstraction
+refinement~\cite{clarke00cegar}; so far the split is chosen by hand.
+
+% ---------------------------------------------------------------------------
+\section{Separation for Values of Any Size}
+\label{sec:pairs}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/pairs.pdf}
+  \caption{Separation as a check on pairs of runs. Run 1 does all commands, run 2 only those of the
+  observing pod. Separation holds if the observer sees the same in both runs in every reachable
+  pair.}
+  \label{fig:pairs}
+\end{figure}
+
+For separation, two classes are not enough: the observer must see the \emph{same} value in both
+runs, so the checker must know which values are equal. qedsweeper stores a pair of runs by its
+\emph{pattern of equal values}: values are renamed in the order of their first appearance
+(run~1's pages, then run~2's), and 0 is kept (Figure~\ref{fig:pairs}). Two pairs with the same
+pattern are the same up to an injective renaming that fixes 0.
+
+The pair step inherits the edge theorem (\texttt{pedge}), and renaming does not change the pattern:
+
+\begin{theorem}[\texttt{canon\_rename}]
+If $h$ is injective on the values of $x$ and 0, and $h\,0 = 0$, then
+$\mathit{canon}\,(\mathit{prename}\,h\,x) = \mathit{canon}\,x$.
+\end{theorem}
+
+The pair checker \texttt{pcheck} applies each command to each listed pattern, with every label in
+use plus one fresh label as the written value. The proof shows that this covers every real value:
+any value either equals one already present or behaves like a fresh one.
+
+\begin{theorem}[\texttt{pair\_certificate\_sound}]
+If $\mathtt{pcheck}~p~u~\mathit{xs}$ holds and $x$ is a reachable pair over natural numbers, then
+$\view_u(\mathit{fst}\,x) = \view_u(\mathit{snd}\,x)$.
+\end{theorem}
+
+The checker therefore proves separation for every run with values of any size from a finite list of
+patterns.
+
+% ---------------------------------------------------------------------------
+\section{Symmetry}
+\label{sec:sym}
+
+Pods are interchangeable, and so are the slots within a pod. With symmetry reduction~\cite{ipdill96},
+each state is replaced by a standard form: the slots of each pod are sorted, then the pods. For
+pairs, the observing pod keeps its place and both runs are renamed together; because pods are
+interchangeable, one observer then covers all pods.
+
+Unlike the value reductions, symmetry is \textbf{not yet proven}. It is sound only if the step, the
+property and the observation treat all pods and slots alike. qedsweeper tests this on 100{,}000
+random states and renamings per case, and checks that the standard forms, each weighted by the size
+of its orbit, add up exactly to the states of the full sweep. The checker rejects any state that is
+not in standard form. A proof per command, in the style of the edge theorems, is future work.
+
+% ---------------------------------------------------------------------------
+\section{Evaluation}
+\label{sec:eval}
+
+All measurements were taken on one machine with an NVIDIA RTX 2070 SUPER (8\,GB, 40 multiprocessors)
+and 16 CPU threads, with CUDA 11.3, Isabelle2026 and Poly/ML. ``CPU'' is the same algorithm on all
+16 threads.
+
+\paragraph{GPU sweep.}
+Table~\ref{tab:gpu} compares the GPU and the CPU on the invariant ``no page mapped twice'' with
+2-bit values, and on separation with 1-bit values. Every GPU result is identical to the CPU result
+and confirmed by the checker. The GPU is 20 to 50 times faster on the large cases. The checker is
+the slowest part (5.4\,s for 54.6 million states with the Rust cross-checker), which is intended:
+it is the part to keep simple.
+
+\begin{table}[t]
+  \centering
+  \caption{GPU and CPU sweep, without symmetry. Times in milliseconds.}
+  \label{tab:gpu}
+  \small\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{lrrrrl}
+    \toprule
+    Case & States/pairs & GPU & CPU & Speed-up & Result \\
+    \midrule
+    Invariant, 2 pods $\times$ 3 slots, 6 pages, 1 bit & 852{,}928 & 3 & 579 & --\textsuperscript{a} & Proven \\
+    Invariant, 2 pods $\times$ 3 slots, 6 pages, 2 bits & 54{,}587{,}392 & 456 & 9{,}126 & 20.0$\times$ & Proven \\
+    Invariant, 3 pods $\times$ 2 slots, 6 pages, 2 bits & 54{,}587{,}392 & 452 & 9{,}114 & 20.1$\times$ & Proven \\
+    Separation, 2 pods $\times$ 3 slots, 1 bit & 16{,}697{,}920 & 266 & 7{,}866 & 29.5$\times$ & Proven \\
+    Separation, 3 pods $\times$ 2 slots, 1 bit & 7{,}700{,}736 & 139 & 6{,}981 & 50.3$\times$ & Proven \\
+    Separation, 3 pods $\times$ 2 slots, 2 bits & $10^8$ (cap) & 1{,}930 & 33{,}811 & 17.5$\times$ & Undecided \\
+    \bottomrule
+    \multicolumn{6}{l}{\footnotesize \textsuperscript{a} small case, dominated by cache effects and start-up.}
+  \end{tabular}
+\end{table}
+
+\paragraph{Symmetry.}
+Figure~\ref{fig:sym} shows the effect of symmetry reduction. It removes 12 to 46 times the states
+with the same verdicts. The separation case with three pods and 2-bit values, undecided without
+symmetry at the cap of $10^8$ pairs, is proven with $26.2$ million pairs in 0.54\,s.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[
+      ybar, ymode=log, log origin=infty, width=\linewidth, height=6cm,
+      bar width=11pt, enlarge x limits=0.15,
+      ylabel={states or pairs (log)},
+      symbolic x coords={inv2x3,inv3x2,sep2x3,sep3x2,sep3p2b},
+      xticklabels={{Invariant\\2$\times$3},{Invariant\\3$\times$2},{Separation\\2$\times$3},{Separation\\3$\times$2},{Separation\\3 pods, 2 bits}},
+      xtick=data, x tick label style={align=center, font=\footnotesize},
+      legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, font=\footnotesize},
+      ymin=1e5, ymax=3e8]
+      \addplot[fill=gray!50] coordinates {(inv2x3,54587392) (inv3x2,54587392) (sep2x3,8348960) (sep3x2,2566912) (sep3p2b,100000000)};
+      \addplot[fill=blue!55] coordinates {(inv2x3,1196032) (inv3x2,1462272) (sep2x3,365232) (sep3x2,203680) (sep3p2b,26211328)};
+      \legend{without symmetry, with symmetry}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{States (invariant) or pairs (separation) visited with and without symmetry reduction.
+  The last case stops at the cap of $10^8$ pairs without symmetry and is proven with it.}
+  \label{fig:sym}
+\end{figure}
+
+\paragraph{Values of any size.}
+Table~\ref{tab:isabelle} shows the runs whose certificates are checked by the checker generated from
+Isabelle. A certificate of 291{,}793 class states proves ``free pages hold 0'' for page contents of
+any size in about 10\,s. Separation for values of any size is proven with 61{,}783 patterns per
+observing pod, checked in 2.3\,s each. In every proven case, the certificate with one state removed
+was rejected.
+
+\begin{table}[t]
+  \centering
+  \caption{Runs checked by the checker generated from Isabelle (values of any size).}
+  \label{tab:isabelle}
+  \small\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llrrl}
+    \toprule
+    Property & Size & Certificate & Check & Result \\
+    \midrule
+    Free pages hold 0, 1 class & 2 pods $\times$ 2 slots, 4 pages & -- & -- & Undecided $\to$ split \\
+    Free pages hold 0, 2 classes & 2 pods $\times$ 2 slots, 4 pages & 1{,}473 & 10\,ms & Proven \\
+    Free pages hold 0, 2 classes & 3 pods $\times$ 2 slots, 6 pages & 291{,}793 & 10.6\,s & Proven \\
+    Free pages hold 0, no scrub & 3 pods $\times$ 2 slots, 6 pages & -- & -- & Refuted (3 steps) \\
+    Separation, wipe & 2 pods $\times$ 1 slot, 2 pages & 55 & 2\,ms & Proven \\
+    Separation, wipe & 3 pods $\times$ 1 slot, 3 pages & 917 & 10--23\,ms & Proven \\
+    Separation, wipe & 2 pods $\times$ 2 slots, 4 pages & 61{,}783 & 2.3\,s & Proven \\
+    Separation, no wipe & 2 pods $\times$ 2 slots, 4 pages & -- & -- & Refuted (4 steps) \\
+    Separation, too few pages & 2 pods $\times$ 2 slots, 3 pages & -- & -- & Refuted (4 steps) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Attacks.}
+Each refuted case comes with a concrete run. Without wipe, pod B writes 1 and unmaps its page; pod A
+maps the same page and reads 1 in run~1 only. With three pages for four slots, B's mappings change
+which page A gets, and with shared memory a refused request tells A how much memory the other pods
+use. These are the leaks a VM manager must close; the last one shows that wiping pages is not
+enough, and that memory per pod must be fixed in advance.
+
+% ---------------------------------------------------------------------------
+\section{Case Study: Virtual Interrupts on seL4}
+\label{sec:irq}
+
+The second model concerns interrupts on one core shared by pods A and B and a driver VM D under a
+fixed schedule. Each VM has a virtual timer, the kernel's mask for the timer interrupt, and list
+registers that hold pending virtual interrupts; D also owns a device interrupt. A VM sees its own
+registers, its VM monitor's events, and whether the kernel ran during its own turn, which a VM can
+detect by reading a clock. The scheduler and the clock may influence every VM; the VMs, D included,
+must not influence each other.
+
+The kernel's behaviour enters as hypotheses, and each was located in the seL4 source~\cite{sel4src}. Table~\ref{tab:irq} lists them with the attack qedsweeper finds when the
+hypothesis is removed.
+
+\begin{table}[t]
+  \centering
+  \caption{Hypotheses of the interrupt model and the attack found without each.}
+  \label{tab:irq}
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}p{5.0cm}}
+    \toprule
+    Rule & In seL4 & Attack without it \\
+    \midrule
+    H-timer: save and disable the timer on a switch, restore the next VM's &
+      \texttt{vcpu\_save} calls \texttt{disable\_virt\_timer}; \texttt{vcpu\_enable} calls \texttt{restore\_virt\_timer} &
+      B sets its timer; after the switch A reads B's value \\\addlinespace[3pt]
+    H-mask: save and restore the timer interrupt mask per VM &
+      \texttt{vppi\_masked}, restored in \texttt{restore\_virt\_timer} &
+      B's timer fires and stays masked; A's timer then fires only if B did nothing \\\addlinespace[3pt]
+    H-lr: save and restore list registers per VM &
+      \texttt{vcpu\_save}, \texttt{vcpu\_restore} &
+      B's virtual interrupt appears in A \\\addlinespace[3pt]
+    Design rule: device interrupts only while their VM runs, otherwise held &
+      not provided: interrupts are taken when they arrive &
+      D's device interrupt interrupts A's turn; A notices \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+With all four rules, separation is proven over 1{,}298{,}025 pairs for all observers in 6.7\,s
+(CPU sweep, Rust checker, timer values 1 and 2). Removing any single rule yields an attack of one to
+six steps.
+
+\begin{figure}[t]
+  \centering
+  \begin{tikzpicture}[x=2.6cm, y=1cm, font=\footnotesize]
+    \foreach \i/\n in {0/A,1/B,2/D,3/A,4/D} {
+      \draw[fill=gray!12] (\i,0) rectangle ++(1,0.8);
+      \node at (\i+0.5,0.4) {\textbf{\n}};
+    }
+    \node[anchor=east] at (0,0.4) {turns};
+    \draw[-{Latex}] (0,-0.25) -- (5.15,-0.25) node[right] {time};
+    % B sends I/O to D
+    \draw[-{Latex}, thick] (1.5,0.8) to[bend left=35] node[above] {I/O request} (2.5,0.8);
+    % device interrupt during A's turn
+    \draw[-{Latex}, very thick, red!70!black, decorate, decoration={zigzag, segment length=4pt, amplitude=1.5pt, post length=4pt}]
+      (3.45,2.0) node[above, red!70!black] {device interrupt for D} -- (3.45,0.85);
+    \node[red!70!black, align=center] at (2.9,-0.95) {without the rule:\\A's turn is interrupted};
+    \draw[red!70!black] (3.2,-0.6) -- (3.45,-0.3);
+    % held until D runs
+    \draw[-{Latex}, thick, blue!60!black, dashed] (3.55,1.25) to[bend left=20] node[above right] {held} (4.45,0.85);
+    \node[blue!60!black, align=center] at (4.75,-0.95) {with the rule:\\delivered in D's turn};
+    \draw[blue!60!black] (4.6,-0.6) -- (4.5,-0.3);
+  \end{tikzpicture}
+  \caption{Why device interrupts must be held back. Pod B causes I/O through the driver VM D. If the
+  device's interrupt is taken during A's turn, A sees the gap, and B has signalled A through D.
+  Holding the interrupt until D's next turn closes the channel.}
+  \label{fig:irq}
+\end{figure}
+
+\paragraph{Findings.}
+The three kernel rules are necessary, and seL4's VCPU code has all three; they still have to be
+proven in the kernel's own verification. The design rule is different. seL4 handles a device
+interrupt when it arrives. Its information-flow theorem~\cite{murray13infoflow} sidesteps the
+question: it holds for a configuration with a static round-robin schedule of partitions and without
+asynchronous interrupt delivery, in which drivers poll their devices. Because pods send their
+I/O through D, pod B can cause device interrupts (Figure~\ref{fig:irq}): without the rule,
+B$\to$D$\to$A is a channel even if D itself is untrusted. Seen as a policy, B may reach D and D may
+reach A only through its own turn; such intransitive policies~\cite{rushby92} are outside the
+pair-based check as it stands, which is why the rule is needed as a property of the kernel and the
+platform rather than as a policy.
+
+% ---------------------------------------------------------------------------
+\section{Use in Layered Proofs}
+\label{sec:layers}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figures/layers.pdf}
+  \caption{qedsweeper as one tool per layer. Hypotheses come from the theorems of the layer below;
+  an accepted certificate becomes part of what the layer above may use.}
+  \label{fig:layers}
+\end{figure}
+
+qedsweeper is intended for a platform whose proof is built in layers (Figure~\ref{fig:layers}). A
+layer may only use statements exported by the layers below it. In the interrupt model, H-timer,
+H-mask and H-lr are such statements, to be exported by the kernel layer; an accepted certificate in
+turn becomes part of the basis of the layer above. The goal is that what a domain can observe also
+comes from the layer below, with a proof, rather than being defined in the model as it is today.
+
+% ---------------------------------------------------------------------------
+\section{Generality}
+\label{sec:general}
+
+The page and interrupt models are examples. The argument behind the checker does not depend on
+them: it needs only
+\begin{itemize}
+\item a transition system with an initial state and a step function, written in Isabelle;
+\item a finite set of commands, or a finite list that provably covers them (as for writes of any
+  value);
+\item a renaming of values into finitely many classes that commutes with the step (the edge
+  theorem), and a property that is preserved by the renaming.
+\end{itemize}
+Under these assumptions, ``closed list with good states $\Rightarrow$ every reachable state is
+good'' can be proven once, as an Isabelle locale with the model as a parameter. A new model then
+needs only its own edge theorems; the soundness of the checker comes for free. Our two theories
+still prove this argument separately for each model; extracting the locale is the next step. On
+the GPU side, a new model currently needs its step function written by hand in CUDA; since it is
+untrusted, it could also be generated from the Isabelle definition.
+
+The approach covers a large class of proof obligations in systems verification: invariants and
+safety properties, and, through self-composition, noninterference and other properties of pairs
+or tuples of runs (\emph{$k$-safety}). In such proofs, finding the inductive invariant is usually
+the main manual effort, and this is the part the sweep replaces.
+
+It does not cover every Isabelle proof:
+\begin{itemize}
+\item \textbf{Theorems without a state machine}, such as most of mathematics, have no states to
+  sweep.
+\item \textbf{Liveness} (``something good eventually happens'') needs a different certificate,
+  for example a ranking function or the absence of bad cycles, and a checker proven for it.
+\item \textbf{Unbounded structure} (any number of pods) needs a cutoff theorem; classes only make
+  the \emph{values} unbounded.
+\item \textbf{Values used in arithmetic or comparisons} do not commute with an arbitrary renaming;
+  they need other classes (for example intervals) with their own edge theorems.
+\end{itemize}
+Within these limits, qedsweeper is a form of proof by computation, like Isabelle's evaluation
+of executable functions, with the expensive search moved outside the prover and onto a GPU.
+
+% ---------------------------------------------------------------------------
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{Sizes are fixed per run.} The numbers of pods, slots and pages are fixed; only the
+  values are unbounded. A cutoff theorem in the style of~\cite{namjoshi07cutoff} is open.
+\item \textbf{Symmetry is tested, not proven} (Section~\ref{sec:sym}).
+\item \textbf{The checker runs outside the prover.} Its soundness is a theorem, but its result is
+  obtained by generated code, so the code generator and Poly/ML are trusted. Importing the result
+  as a theorem is possible but slower.
+\item \textbf{The models are miniatures.} Faithfulness to the real component is not established;
+  it requires a refinement proof between the component and the model.
+\item \textbf{Memory.} Single states fit 32 bits and pairs 64 bits on one 8\,GB GPU; larger states
+  need a different seen set.
+\item \textbf{The interrupt model is small.} It runs on the CPU, with timer values 1 and 2, one
+  core, and timing only as ``interrupted during my turn''.
+\item \textbf{Checker speed.} The checker uses a balanced tree in Standard ML and needs about 10\,s
+  for 291{,}793 states; it is the first part to speed up.
+\end{itemize}
+
+% ---------------------------------------------------------------------------
+\section{Related Work}
+
+\paragraph{GPU model checking.}
+GPUexplore~\cite{wijs14gpuexplore} performs explicit-state exploration on GPUs with a hash table in
+global memory. qedsweeper's sweep is simpler, but adds certificates checked by a proven checker and
+handles unbounded values through classes.
+
+\paragraph{Certifying and verified model checkers.}
+Namjoshi proposed model checkers that emit proofs~\cite{namjoshi01certifying}. Certifaiger checks
+certificates of hardware model checkers~\cite{yu21certifaiger}. Griggio et al.\ extend certificates to
+LTL properties~\cite{griggio18ltl}. Munta~\cite{wimmer18munta} is a model checker for timed automata
+verified in Isabelle, and CAVA~\cite{esparza13cava} a verified LTL model checker. Closest to our
+checker are the certifiers for timed automata verified in Isabelle, which check certificates of
+unreachability~\cite{wimmer20reach} and of emptiness of timed B\"uchi
+automata~\cite{wimmer20buchi} produced by unverified model checkers. qedsweeper follows the certificate approach, keeps the search entirely unverified,
+and targets noninterference rather than temporal properties.
+
+\paragraph{Abstraction, data independence and symmetry.}
+Classes of values relate to data independence~\cite{wolper86,lazic99} and to
+abstraction refinement~\cite{clarke00cegar}; symmetry reduction follows Ip and
+Dill~\cite{ipdill96}. Our edge theorems are a machine-checked form of the data-independence
+argument, specific to each model but proven once per command.
+
+\paragraph{Information flow.}
+Self-composition~\cite{barthe04selfcomp} reduces noninterference to a safety property of a product
+program; unwinding~\cite{goguen82,rushby92} reduces it to local conditions. seL4's information-flow
+proof~\cite{murray13infoflow} is the main prior result for a microkernel; it is interactive and
+holds for a configuration without asynchronous interrupt delivery.
+
+In our search of the literature we found no prior work that combines an untrusted GPU sweep,
+class graphs justified by per-command edge theorems, and a checker proven in Isabelle for
+noninterference over unbounded values.
+
+% ---------------------------------------------------------------------------
+\section{Conclusion}
+
+qedsweeper turns exhaustive state-space search into machine-checked proofs: the GPU does the search,
+Isabelle proves once per command that the search's classes are faithful, and a small generated
+checker confirms each result. On models of a VM manager it proves invariants and separation for
+values of any size within seconds, and refutes broken variants with concrete attacks. On a model of
+virtual interrupts it identifies the kernel rules separation depends on, and a rule for device
+interrupts that seL4 does not provide today. Next steps are a generic Isabelle locale that proves the checker once
+for every model (Section~\ref{sec:general}), proofs of symmetry, a cutoff for the sizes, a faster
+checker, and deriving the observation from the layer below.
+
+% ---------------------------------------------------------------------------
+\begin{thebibliography}{99}\small
+\bibitem{barthe04selfcomp} G.~Barthe, P.~R.~D'Argenio, T.~Rezk. Secure information flow by
+  self-composition. \emph{CSFW}, 2004.
+\bibitem{clarke00cegar} E.~Clarke, O.~Grumberg, S.~Jha, Y.~Lu, H.~Veith. Counterexample-guided
+  abstraction refinement. \emph{CAV}, 2000.
+\bibitem{esparza13cava} J.~Esparza, P.~Lammich, R.~Neumann, T.~Nipkow, A.~Schimpf, J.-G.~Smaus. A
+  fully verified executable LTL model checker. \emph{CAV}, 2013.
+\bibitem{goguen82} J.~A.~Goguen, J.~Meseguer. Security policies and security models. \emph{IEEE
+  Symposium on Security and Privacy}, 1982.
+\bibitem{griggio18ltl} A.~Griggio, M.~Roveri, S.~Tonetta. Certifying proofs for LTL model
+  checking. \emph{FMCAD}, 2018.
+\bibitem{haftmann10codegen} F.~Haftmann, T.~Nipkow. Code generation via higher-order rewrite
+  systems. \emph{FLOPS}, 2010.
+\bibitem{ipdill96} C.~N.~Ip, D.~L.~Dill. Better verification through symmetry. \emph{Formal Methods
+  in System Design} 9, 1996.
+\bibitem{klein09sel4} G.~Klein et al. seL4: formal verification of an OS kernel. \emph{SOSP}, 2009.
+\bibitem{lazic99} R.~Lazi\'c. \emph{A semantic study of data independence with applications to
+  model checking}. DPhil thesis, University of Oxford, 1999.
+\bibitem{murray13infoflow} T.~Murray, D.~Matichuk, M.~Brassil, P.~Gammie, T.~Bourke, S.~Seefried,
+  C.~Lewis, X.~Gao, G.~Klein. seL4: from general purpose to a proof of information flow enforcement.
+  \emph{IEEE Symposium on Security and Privacy}, 2013. doi:10.1109/SP.2013.35.
+\bibitem{namjoshi01certifying} K.~S.~Namjoshi. Certifying model checkers. \emph{CAV}, 2001.
+\bibitem{namjoshi07cutoff} K.~S.~Namjoshi. Symmetry and completeness in the analysis of
+  parameterized systems. \emph{VMCAI}, LNCS 4349, 2007.
+\bibitem{nipkow02isabelle} T.~Nipkow, L.~C.~Paulson, M.~Wenzel. \emph{Isabelle/HOL: A Proof
+  Assistant for Higher-Order Logic}. LNCS 2283, Springer, 2002.
+\bibitem{rushby92} J.~Rushby. Noninterference, transitivity, and channel-control security policies.
+  Technical report CSL-92-02, SRI International, 1992.
+\bibitem{sel4src} seL4 microkernel source code, \url{https://github.com/seL4/seL4}, commit
+  \texttt{6afa59f}; functions \texttt{vcpu\_save}, \texttt{vcpu\_restore},
+  \texttt{vcpu\_enable}, \texttt{restore\_virt\_timer} (AArch64 VCPU code).
+\bibitem{wijs14gpuexplore} A.~Wijs, D.~Bo\v{s}na\v{c}ki. GPUexplore: many-core on-the-fly state
+  space exploration using GPUs. \emph{TACAS}, LNCS 8413, 2014.
+\bibitem{wimmer18munta} S.~Wimmer, P.~Lammich. Verified model checking of timed automata.
+  \emph{TACAS}, 2018.
+\bibitem{wimmer20buchi} S.~Wimmer, F.~Herbreteau, J.~van de Pol. Certifying emptiness of timed
+  B\"uchi automata. \emph{FORMATS}, LNCS 12288, 2020.
+\bibitem{wimmer20reach} S.~Wimmer, J.~von Mutius. Verified certification of reachability checking
+  for timed automata. \emph{TACAS}, 2020.
+\bibitem{wolper86} P.~Wolper. Expressing interesting properties of programs in propositional
+  temporal logic. \emph{POPL}, 1986.
+\bibitem{yu21certifaiger} E.~Yu, A.~Biere, K.~Heljanko. Progress in certifying hardware model
+  checking results. \emph{CAV}, LNCS 12760, 2021.
+\end{thebibliography}
+
+\end{document}

@@ -6,3 +6,4 @@ pub mod dma;
 pub mod pages;
 pub mod vtimer;
 pub mod irq;
+pub mod lifecycle;
