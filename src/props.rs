@@ -59,7 +59,8 @@ pub fn check_invariant<M: Model>(m: &M, pred: impl Fn(&M::State) -> bool, lim: &
 ///    Then the exact check runs: two runs side by side, with and without the commands of
 ///    the other domains (`pair.rs`). It gives either a real attack or a proof. For an
 ///    intransitive policy, the second run is the ipurge of the first (`IPair`); the quick test
-///    is sound for it as well (Rushby's unwinding theorem).
+///    is sound for it as well (Rushby's unwinding theorem). A proof for an intransitive policy
+///    does not exclude indirect flows: it allows those relayed along allowed steps.
 pub fn check_separation<M: Domains>(m: &M, lim: &Limits) -> Report {
     let t0 = Instant::now();
     let r = explore(m, lim);
@@ -73,7 +74,35 @@ pub fn check_separation<M: Domains>(m: &M, lim: &Limits) -> Report {
     };
     let mut total = 0;
     let mut undecided = None;
+    // For an intransitive policy, try the transitive rule first: it explores far fewer states,
+    // and if it proves separation, the intransitive property follows (purge security implies
+    // ipurge security: ipurge drops only commands that purge drops too, so the purge of the
+    // ipurge is the purge). An attack it finds is a real flow, perhaps an indirect one;
+    // the ipurge check then tells whether the intransitive policy allows it.
     let ipurge = crate::pair::intransitive(m);
+    if ipurge {
+        let mut total = 0;
+        let mut all = true;
+        for u in m.domains() {
+            let pair = Pair { m, observer: u };
+            let rep = check_invariant(&pair, |p| pair.same_view(p), lim);
+            total += rep.states;
+            if rep.kind != Kind::Proven || rep.certified != Some(true) {
+                all = false;
+                break;
+            }
+        }
+        if all {
+            let mut out = Report::new(
+                Kind::Proven,
+                total,
+                format!("{first_note}the transitive exact check proved it, which implies the intransitive property"),
+                t0,
+            );
+            out.certified = Some(true);
+            return out;
+        }
+    }
     for u in m.domains() {
         let rep = if ipurge {
             let pair = IPair::new(m, u);

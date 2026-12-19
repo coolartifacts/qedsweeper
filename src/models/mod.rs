@@ -9,3 +9,5 @@ pub mod irq;
 pub mod lifecycle;
 pub mod joining;
 pub mod vmid;
+pub mod dynvm;
+pub mod proxy;

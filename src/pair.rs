@@ -5,7 +5,9 @@
 //! ever sees a difference between the two runs, the other domains influenced `u`:
 //! a real leak, with the attack as the trace. This rule is right for policies where
 //! `may_flow` is transitive; for intransitive policies, `IPair` below runs the second run on
-//! the ipurge of the first run's commands instead.
+//! the ipurge of the first run's commands instead. The ipurge rule accepts every flow relayed
+//! along allowed steps, so it shows only that nothing bypasses the relay. If a relay is
+//! untrusted and no owner may reach another by any path, use a transitive policy.
 //!
 //! Because the pair is itself a model, the same search and the same checker apply.
 

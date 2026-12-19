@@ -91,9 +91,9 @@ fn relay_through_n_is_allowed() {
 }
 
 #[test]
-fn the_transitive_rule_gives_a_false_attack() {
-    // A's write reaches B only through N, which the policy allows; the transitive rule drops
-    // A's command from the second run and so reports a difference.
+fn the_transitive_rule_finds_the_relay() {
+    // A's write reaches B through N: a real indirect flow. The transitive rule finds it; the
+    // ipurge rule accepts it, because this policy allows it.
     let r = check_separation_exact(&Relay { direct: false }, false, &lim());
     assert_eq!(r.kind, Kind::Refuted);
 }

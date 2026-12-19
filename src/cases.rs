@@ -4,8 +4,10 @@ use crate::abstraction::{class_test, samples_u32};
 use crate::models::joining::Joining as J;
 use crate::models::lifecycle::Lifecycle as L;
 use crate::models::vmid::Vmids as V;
+use crate::models::dynvm::{Dom as DD, DynVm as DV};
+use crate::models::proxy::{Dom as PD, Proxy as PX, Senders};
 use crate::models::{bounds, counter, dma, irq, pages, vtimer};
-use crate::{all_counterexamples, check_invariant, check_separation, Kind, Limits, Report};
+use crate::{all_counterexamples, check_invariant, check_secret, check_separation, Kind, Limits, Report};
 
 pub struct Case {
     pub name: &'static str,
@@ -317,6 +319,188 @@ pub fn all() -> Vec<Case> {
             property: "pod and driver separated",
             expected: Kind::Refuted,
             run: |l| check_separation(&dma::Dma { smmu: false }, l),
+        },
+        // ---- Dynamic VMs on seL4: conditions for confidentiality (docs/plans/dynamic-vms.md) ----
+        Case {
+            name: "dynamic VMs, all conditions, separation",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Proven,
+            run: |l| check_separation(&DV::correct(), l),
+        },
+        Case {
+            name: "dynamic VMs, all conditions, secrecy",
+            layer: "seL4 + VM manager",
+            property: "nobody sees Y's data",
+            expected: Kind::Proven,
+            run: |l| check_secret(&DV::correct(), DV::vary_y, vec![DD::X, DD::N, DD::C], l),
+        },
+        Case {
+            name: "dynamic VMs, all conditions, structure",
+            layer: "seL4 + VM manager",
+            property: "P2: own frames only, N only virtio",
+            expected: Kind::Proven,
+            run: |l| {
+                let m = DV::correct();
+                check_invariant(&m, |s| m.structure(s), l)
+            },
+        },
+        Case {
+            name: "dynamic VMs, crypto without padding, separation",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&DV { pad: false, ..DV::correct() }, l),
+        },
+        Case {
+            name: "dynamic VMs, retype without zeroing",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&DV { zero_on_retype: false, ..DV::correct() }, l),
+        },
+        Case {
+            name: "dynamic VMs, one shared memory pool",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&DV { region_per_slot: false, ..DV::correct() }, l),
+        },
+        Case {
+            name: "dynamic VMs, shrink without revoke, structure",
+            layer: "seL4 + VM manager",
+            property: "P2: own frames only, N only virtio",
+            expected: Kind::Refuted,
+            run: |l| {
+                let m = DV { revoke_on_shrink: false, ..DV::correct() };
+                check_invariant(&m, |s| m.structure(s), l)
+            },
+        },
+        // The stale mapping reaches only frames of the pod's own region, which only this pod
+        // uses while it runs, and destroy removes it: P2 breaks, separation does not. The quick
+        // test fails (a later Grow depends on whether the stale frame is free, which the pod
+        // does not see); the exact check proves it.
+        Case {
+            name: "dynamic VMs, shrink without revoke, separation",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Proven,
+            run: |l| check_separation(&DV { revoke_on_shrink: false, ..DV::correct() }, l),
+        },
+        Case {
+            name: "dynamic VMs, N keeps its mapping, structure",
+            layer: "seL4 + VM manager",
+            property: "P2: own frames only, N only virtio",
+            expected: Kind::Refuted,
+            run: |l| {
+                let m = DV { revoke_n_on_destroy: false, ..DV::correct() };
+                check_invariant(&m, |s| m.structure(s), l)
+            },
+        },
+        Case {
+            name: "dynamic VMs, N keeps its mapping, secrecy",
+            layer: "seL4 + VM manager",
+            property: "nobody sees Y's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&DV { revoke_n_on_destroy: false, ..DV::correct() }, DV::vary_y, vec![DD::X, DD::N, DD::C], l),
+        },
+        Case {
+            name: "dynamic VMs, N gets pod memory, secrecy",
+            layer: "seL4 + VM manager",
+            property: "nobody sees Y's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&DV { n_gets_virtio_only: false, ..DV::correct() }, DV::vary_y, vec![DD::X, DD::N, DD::C], l),
+        },
+        Case {
+            name: "dynamic VMs, pod holds untyped, structure",
+            layer: "seL4 + VM manager",
+            property: "P2: own frames only, N only virtio",
+            expected: Kind::Refuted,
+            run: |l| {
+                let m = DV { interface_caps_only: false, ..DV::correct() };
+                check_invariant(&m, |s| m.structure(s), l)
+            },
+        },
+        Case {
+            name: "dynamic VMs, pod holds untyped, separation",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&DV { interface_caps_only: false, ..DV::correct() }, l),
+        },
+        Case {
+            name: "dynamic VMs, without crypto, separation",
+            layer: "seL4 + VM manager",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&DV { crypto: false, pad: false, ..DV::correct() }, l),
+        },
+        Case {
+            name: "dynamic VMs, without crypto, secrecy",
+            layer: "seL4 + VM manager",
+            property: "nobody sees Y's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&DV { crypto: false, ..DV::correct() }, DV::vary_y, vec![DD::X, DD::N, DD::C], l),
+        },
+        // ---- The proxy on pod I/O: pseudonyms (docs/plans/dynamic-vms.md) ----
+        Case {
+            name: "proxy, fixed pseudonyms, senders",
+            layer: "crypto component",
+            property: "N and Y cannot tell who sent",
+            expected: Kind::Refuted,
+            run: |l| {
+                let p = Senders { m: PX::fixed_pseudonyms() };
+                check_invariant(&p, |s| p.same_views(s), l)
+            },
+        },
+        Case {
+            name: "proxy, fixed pseudonyms, separation",
+            layer: "crypto component",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&PX::fixed_pseudonyms(), l),
+        },
+        Case {
+            name: "proxy, fresh pseudonyms, senders",
+            layer: "crypto component",
+            property: "N and Y cannot tell who sent",
+            expected: Kind::Proven,
+            run: |l| {
+                let p = Senders { m: PX::fresh_pseudonyms() };
+                check_invariant(&p, |s| p.same_views(s), l)
+            },
+        },
+        Case {
+            name: "proxy, fresh pseudonyms, fixed order, senders",
+            layer: "crypto component",
+            property: "N and Y cannot tell who sent",
+            expected: Kind::Refuted,
+            run: |l| {
+                let p = Senders { m: PX { shuffle: false, ..PX::fresh_pseudonyms() } };
+                check_invariant(&p, |s| p.same_views(s), l)
+            },
+        },
+        Case {
+            name: "proxy, fresh pseudonyms, secrecy",
+            layer: "crypto component",
+            property: "nobody sees X's data",
+            expected: Kind::Proven,
+            run: |l| check_secret(&PX { values: 2, ..PX::fresh_pseudonyms() }, PX::vary_x, vec![PD::Y, PD::Z, PD::N], l),
+        },
+        // The total number of messages is still visible to N, which can act on it.
+        Case {
+            name: "proxy, fresh pseudonyms, separation",
+            layer: "crypto component",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&PX::fresh_pseudonyms(), l),
+        },
+        Case {
+            name: "proxy, fixed rate, separation",
+            layer: "crypto component",
+            property: "no owner affects other side",
+            expected: Kind::Proven,
+            run: |l| check_separation(&PX::fixed_rate(), l),
         },
         // ---- Real code: Linux KVM arm64 VMID allocator (arch/arm64/kvm/vmid.c) ----
         Case {
