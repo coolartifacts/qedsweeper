@@ -394,6 +394,4 @@ definition pcheck_packed :: "integer \<Rightarrow> integer \<Rightarrow> integer
       in pcheck p (nat_of_integer u)
            (map (\<lambda>k. let n = nat_of_integer k in (decode_vals p b (n mod 2 ^ 32), decode_vals p b (n div 2 ^ 32))) xs))"
 
-export_code check_packed pcheck_packed in SML module_name PageClasses file_prefix page_classes
-
 end

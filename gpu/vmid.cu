@@ -27,7 +27,7 @@ enum {
 
 extern "C" {
 struct VmParams {
-    int fixed, check_old_nonzero, tlbi, keep_reserved, prop;  // prop: 0 isolated, 1 unique, 2 not shared
+    int fixed, check_old_nonzero, tlbi, keep_reserved, prop, sym;  // prop: 0 isolated, 1 unique, 2 not shared
 };
 struct VmResult {
     unsigned long long states, breaks, broken;
@@ -424,12 +424,12 @@ __host__ __device__ static inline bool less4(const uint64_t* a, const uint64_t* 
     return false;
 }
 
-__host__ __device__ static void canon(St s, uint64_t* best, int* bad) {
+__host__ __device__ static void canon(St s, uint64_t* best, int* bad, int sym) {
     const uint8_t perms[6][3] = {{1, 2, 3}, {1, 3, 2}, {2, 1, 3}, {2, 3, 1}, {3, 1, 2}, {3, 2, 1}};
     dead(s);
     bool first = true;
-    for (int q = 0; q < 6; q++)
-        for (int sw = 0; sw < 2; sw++) {
+    for (int q = 0; q < (sym ? 6 : 1); q++)
+        for (int sw = 0; sw < (sym ? 2 : 1); sw++) {
             St r;
             permute(s, perms[q], sw, r);
             canon_gen(r);
@@ -516,7 +516,7 @@ __global__ void k_level(uint64_t* all, uint32_t* parent, uint8_t* pcmd, unsigned
     if (!step(s, c, p, t)) return;
     uint64_t key[4];
     int bad = 0;
-    canon(t, key, &bad);
+    canon(t, key, &bad, p.sym);
     if (bad) {
         ctr[3] = 1u;
         return;
@@ -542,7 +542,7 @@ __global__ void k_step(const uint64_t* in, uint32_t n, int cmd, VmParams p, uint
     unpack(in + (uint64_t)i * 4, s);
     int bad = 0;
     if (step(s, cmd, p, t)) {
-        canon(t, out + (uint64_t)i * 4, &bad);
+        canon(t, out + (uint64_t)i * 4, &bad, p.sym);
         en[i] = bad ? 2 : 1;
     } else {
         en[i] = 0;

@@ -34,6 +34,47 @@ pub fn invariant<M: Model>(m: &M, states: &[M::State], pred: &impl Fn(&M::State)
     }
 }
 
+/// As `invariant`, on several threads. Each state is checked on its own, so the list is only
+/// split; every thread reads the same set.
+pub fn invariant_par<M: Model + Sync>(m: &M, states: &[M::State], pred: &(impl Fn(&M::State) -> bool + Sync), threads: usize) -> Result<(), String>
+where
+    M::State: Sync,
+    M::Cmd: Sync,
+{
+    let set: HashSet<&M::State> = states.iter().collect();
+    for s in m.init() {
+        if !set.contains(&s) {
+            return Err(format!("start state {s:?} is missing"));
+        }
+    }
+    let cmds = m.commands();
+    let (set, cmds) = (&set, &cmds);
+    let chunk = states.len().div_ceil(threads.max(1)).max(1);
+    std::thread::scope(|sc| {
+        let parts: Vec<_> = states
+            .chunks(chunk)
+            .map(|part| {
+                sc.spawn(move || {
+                    for s in part {
+                        if !pred(s) {
+                            return Err(format!("the property is broken in {s:?}"));
+                        }
+                        for c in cmds {
+                            if let Some(t) = m.step(s, c) {
+                                if !set.contains(&t) {
+                                    return Err(format!("{c:?} leads from {s:?} to {t:?}, which is missing"));
+                                }
+                            }
+                        }
+                    }
+                    Ok(())
+                })
+            })
+            .collect();
+        parts.into_iter().try_for_each(|h| h.join().unwrap())
+    })
+}
+
 /// Closed, and the unwinding conditions hold, checked pair by pair within each group
 /// of states that look the same to the observer.
 pub fn separation<M: Domains>(m: &M, states: &[M::State]) -> Result<(), String> {

@@ -132,6 +132,8 @@ pub struct Vmids {
     pub fixed: bool,
     /// The fast path checks `old_active_vmid != 0` (the comment: "explicitly check here").
     pub check_old_nonzero: bool,
+    /// Keep one standard form per group of states that differ only by names of VMs and CPUs.
+    pub sym: bool,
     /// Rollover flushes all TLBs (`__kvm_flush_vm_context`).
     pub tlbi_on_rollover: bool,
     /// `flush_context` keeps the VMID of CPUs whose active VMID was cleared to 0.
@@ -140,7 +142,7 @@ pub struct Vmids {
 
 impl Vmids {
     pub fn fixed() -> Self {
-        Vmids { fixed: true, check_old_nonzero: true, tlbi_on_rollover: true, keep_reserved: true }
+        Vmids { fixed: true, sym: true, check_old_nonzero: true, tlbi_on_rollover: true, keep_reserved: true }
     }
     pub fn before_fix() -> Self {
         Vmids { fixed: false, ..Self::fixed() }
@@ -219,6 +221,29 @@ pub fn canon(s: St) -> St {
         }
     }
     best.unwrap()
+}
+
+impl Vmids {
+    /// The form in which states are kept: without `sym`, only dead values are reset and
+    /// generations renamed.
+    pub fn canon(&self, s: St) -> St {
+        if self.sym { canon(s) } else { canon_gen(dead(s)) }
+    }
+}
+
+/// How many states without symmetry a standard form stands for.
+pub fn orbit_size(s: &St) -> u64 {
+    let perms: [[u8; 3]; 6] = [[1, 2, 3], [1, 3, 2], [2, 1, 3], [2, 3, 1], [3, 1, 2], [3, 2, 1]];
+    let mut forms: Vec<St> = Vec::with_capacity(12);
+    for p in perms.iter() {
+        for swap in [false, true] {
+            let c = canon_gen(permute(s, p, swap));
+            if !forms.contains(&c) {
+                forms.push(c);
+            }
+        }
+    }
+    forms.len() as u64
 }
 
 /// Values the code can no longer read are reset, so that states differing only in them are
@@ -500,7 +525,7 @@ impl Model for Vmids {
                                 s.id[vm] = nv;
                                 s.t[t].v = nv;
                                 s.t[t].pc = Pc::SetActive;
-                                return Some(canon(s));
+                                return Some(self.canon(s));
                             }
                         }
                         let from = s.cur_idx;
@@ -556,7 +581,7 @@ impl Model for Vmids {
                 }
             }
         }
-        Some(canon(s))
+        Some(self.canon(s))
     }
 }
 

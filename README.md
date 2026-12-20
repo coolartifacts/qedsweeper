@@ -142,6 +142,27 @@ What it shows:
 - **The same race as for starts**, and the same fix; with it, the node agent may also cache the state.
 - **The used-ID check is not needed here:** every approval action has a state guard (a never-reused ID, a live object). Only together with reused approval IDs does a replay bring a withdrawn approval back.
 
+## Pod groups (qed8s D12, O13; 19 December 2026)
+
+`src/models/groups.rs`, cases 43 to 49. A pod group is one VM that holds several pods of one owner; inside it only the untrusted guest kernel keeps them apart, so the platform can stop the whole VM but not one pod in it. One PodGroup of owner A, two Pods that name it (signed by A or by B), a volume R of owner B and B's approval for R (naming one pod or the group). The controller makes group instances with a member list; the node agent starts and connects them (conditional entries), the node VM may kill them, and the guest may ignore a request to stop one pod. Owner actions are atomic steps here: O1 is proven by the life cycle model.
+
+| Case | States | Result | Attack found |
+|---|---|---|---|
+| rules of the spec | 336,433 | **Proven**, certified | |
+| pods join running VMs (conditional entry `Member`) | 336,433 | **Proven**, certified | |
+| join without checking the approval again | 391,841 | Refuted | the VM is connected to R; B withdraws; a new pod joins and reaches R |
+| no owner check | 1,361,320 | Refuted | B's pod names A's group and runs in A's VM |
+| start checks only the group | 610,040 | Refuted | a member is deleted after the instance was made; the VM starts with it |
+| approval for one pod | 556,069 | Refuted | B approves R for pod 0; the group VM is connected and pod 1 reaches R too |
+| guest stops removed pods | 945,748 | Refuted | the node agent removes a pod from the member list; the guest keeps it running, unknown to the log |
+
+Full output: `groups-results.txt` (`qedsweeper --only "pod groups" --max-states 30000000`).
+
+What it shows:
+- **A pod is never removed from a running group VM**: the VM is stopped and started again with the current members.
+- **Adding pods to a running VM is safe**, if the entry checks the approval again: scaling up needs no restart. Both proven cases reach the same states, since a pod that joined later gives the same state as one that was there from the start.
+- **Approvals must name the group**, not one pod in it.
+
 ## GPU version (17 December 2026)
 
 The page model, packed into one 32-bit number per state (`src/packed.rs`), with the same step function in CUDA (`gpu/pages.cu`). The property: no physical page is mapped into two slots. The search runs entirely on the card: a bit array with one bit per possible state (512 MB for 32 bits), and one kernel launch per command over the whole frontier.
@@ -194,7 +215,22 @@ What the results show:
 - **The case that stayed undecided is now proven:** 3 pods, 6 pages, 2-bit values. Without symmetry the search stopped at the limit of 100 million pairs; with it, 26.2 million pairs were enough (0.54 s), confirmed by the checker. (Its "3.8x" compares with the stopped search, so the real factor is larger.) Only pod A had to observe, instead of all three.
 - **Counterexamples stay readable:** the stored states are standard forms, but the run is replayed without renaming, with every step checked.
 
-**The symmetry is an assumption.** It is sound only if the step function, the property and the projections treat all pods and slots alike. `packed::symmetry_test` tests this on 100,000 random states and renamings per case; following [qed8s `SPEC.md`](https://github.com/coolartifacts/qed8s/blob/main/docs/SPEC.md) 8.3, rule 5, it must be proven once per command, like the classes. The checker additionally rejects any state that is not in standard form.
+**The symmetry is proven** in `isabelle/SymClasses.thy`, once per command, for any number of pods, slots and pages and any values. The proven checkers for reduced lists (`PC_SYM=1 isabelle/run_check.sh`) do not trust the sorting in the search: they test every renaming themselves. The fixed-size cases above are still confirmed by the Rust checker, which is not proven; `packed::symmetry_test` tests its sorting on 100,000 random states and renamings per case.
+
+### Comparable measurements on an H100
+
+`cargo run --release --features gpu --bin gpubench -- --only campaign` measures every case with and without symmetry: GPU search, CPU search, Rust checker on one and on all threads, and the checker generated from Isabelle. Full output for an H100 PCIe with 20 CPU threads: `h100-campaign-results.txt`. Seconds:
+
+| Case | Symmetry | States or pairs | GPU | CPU, 20 threads | Rust checker, 20 threads | Isabelle checker |
+|---|---|---|---|---|---|---|
+| Free pages hold 0, any values, 3 x 3 slots | no | 769,051 | 0.0028 | 0.29 | 0.071 | 45.1 |
+| | yes | 2,651 | 0.0026 | 0.044 | 0.0016 | 0.32 |
+| Separation, 3 x 2 slots, 2 bits, all pods observing | no | 917,151,744 | 2.2 | 295 | 138 | - |
+| | yes | 78,633,984 | 0.20 | 34 | 17.7 | - |
+| VMID allocator, current code | no | 311,709,913 | 2.1 | 1,415 | 241 | - |
+| | yes | 25,982,307 | 0.84 | 112 | 20.1 | - |
+
+The standard forms stand for exactly the number of states the full search found, in every case.
 
 ### Class graph with Isabelle edge theorems
 

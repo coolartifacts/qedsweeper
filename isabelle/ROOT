@@ -1,5 +1,5 @@
 session PageClasses = HOL +
   options [document = false]
   sessions "HOL-Library"
-  theories PageClasses PairClasses
+  theories PageClasses PairClasses SymClasses
   export_files (in "generated") "*:**.ML"

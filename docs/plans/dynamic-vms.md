@@ -148,3 +148,29 @@ Version 2 leaves one channel: the total number of messages. qed8s must either st
 version 3. Not in the model: readable addresses of outside networks, the access pattern of volumes,
 message sizes (assumed equal) and time between batches. The random order is handled by matching each
 order with an equally likely one in the second run; that step is argued, not checked.
+
+## SR-IOV virtual functions (qed8s D11, P8, X11, X12)
+
+After these results qed8s chose SR-IOV: each pod gets its own virtual functions, and the node VM
+only proposes configuration commands for the physical function, which a proven checker accepts
+against the binding table. Model: `src/models/sriov.rs`, 14 cases, all as expected.
+
+| Configuration | Separation | Secrecy |
+|---|---|---|
+| All conditions (binding invariant P8 also proven) | proven | proven |
+| No binding check | refuted | proven |
+| ... and the key follows the proposed binding | | refuted |
+| ... and no encryption in the device | | refuted |
+| No DMA check | | refuted |
+| Physical function may attach a pod's namespace | refuted | |
+| Binding kept after destroy | | refuted |
+| No reset before reassignment | | refuted |
+| No encryption in the device | proven | |
+| Device counter visible to functions (against X11) | refuted | |
+| Physical function shows statistics to N | refuted | |
+
+Finding: in the first version the crypto component loaded the key of whatever namespace N bound.
+Then a wrong binding also gave the other owner's key, and Y read X's data in plain text. P8b now
+says the key comes from the binding table, never from a proposed command; with that, secrecy holds
+even without the binding check. Encryption in the device is needed by nothing in the model; it
+protects the medium outside the device, which the model leaves out.

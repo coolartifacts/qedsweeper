@@ -1,0 +1,90 @@
+# start classes 19:26:11
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	classes 2x3 slots, 6 pages	no	291793	-	0.0018	0.1447	yes	0.0836	0.0127	13.1150	ok
+ROW	classes 2x3 slots, 6 pages	yes	5013	291793	0.0018	0.0391	yes	0.0052	0.0011	0.2820	ok
+ROW	classes 3x2 slots, 6 pages	no	291793	-	0.0018	0.1502	yes	0.0835	0.0090	11.1980	ok
+ROW	classes 3x2 slots, 6 pages	yes	6773	291793	0.0018	0.0380	yes	0.0070	0.0012	0.4080	ok
+ROW	classes 3x3 slots, 5 pages	no	769051	-	0.0028	0.2909	yes	0.4656	0.0711	45.1170	ok
+ROW	classes 3x3 slots, 5 pages	yes	2651	769051	0.0026	0.0441	yes	0.0046	0.0016	0.3160	ok
+
+0 unexpected
+# exit 0 19:29:30
+# start values 19:29:30
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	values 2x3 slots, 6 pages, 2 bits	no	54587392	-	0.0368	9.9752	yes	28.8764	2.6331	-	ok
+ROW	values 2x3 slots, 6 pages, 2 bits	yes	1196032	54587392	0.0043	0.7545	yes	1.7988	0.1820	-	ok
+ROW	values 3x2 slots, 6 pages, 2 bits	no	54587392	-	0.0370	9.8183	yes	27.1586	2.5730	-	ok
+ROW	values 3x2 slots, 6 pages, 2 bits	yes	1462272	54587392	0.0048	0.8179	yes	2.3540	0.2792	-	ok
+
+0 unexpected
+# exit 0 19:32:09
+# start patterns 19:32:09
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	patterns 3x1 slots, 3 pages	no	2751	-	0.0049	0.0706	yes	0.0027	0.0020	0.0450	ok
+ROW	patterns 3x1 slots, 3 pages	yes	1521	2751	0.0052	0.0610	yes	0.0029	0.0020	0.0300	ok
+ROW	patterns 2x2 slots, 4 pages	no	123566	-	0.0114	0.3465	yes	0.3401	0.0363	5.1670	ok
+ROW	patterns 2x2 slots, 4 pages	yes	41542	123566	0.0117	0.2764	yes	0.1680	0.0202	2.1510	ok
+
+0 unexpected
+# exit 0 19:32:55
+# start separation 2x3 19:32:55
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	separation 2x3 slots, 6 pages, 1 bit	no	16697920	-	0.0371	4.1222	yes	19.0676	1.6097	-	ok
+ROW	separation 2x3 slots, 6 pages, 1 bit	yes	730464	16697920	0.0068	0.9096	yes	1.3902	0.1209	-	ok
+
+0 unexpected
+# exit 0 19:34:19
+# start separation 3x2 slots, 6 pages, 1 bit 19:34:19
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	separation 3x2 slots, 6 pages, 1 bit	no	7700736	-	0.0201	3.1502	yes	7.7655	0.6139	-	ok
+ROW	separation 3x2 slots, 6 pages, 1 bit	yes	611040	7700736	0.0094	1.2043	yes	1.0770	0.1066	-	ok
+
+0 unexpected
+# exit 0 19:35:02
+# start VMID current 19:35:02
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	VMID current code	yes	25982307	311709913	0.8434	111.6572	yes	96.2282	20.1161	-	ok
+ROW	VMID current code	no	311709913	-	2.1251	1415.2550	yes	799.4179	240.5809	-	ok
+
+0 unexpected
+# exit 0 20:30:48
+# start separation 3x2 slots, 6 pages, 2 bits 20:30:48
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	separation 3x2 slots, 6 pages, 2 bits	no	917151744	-	2.2275	295.3722	yes	1969.2982	137.8734	-	ok
+ROW	separation 3x2 slots, 6 pages, 2 bits	yes	78633984	917151744	0.2022	34.3217	yes	269.1456	17.7465	-	ok
+
+0 unexpected
+# exit 0 21:19:42
+# start VMID without 21:19:42
+GPU: NVIDIA H100 PCIe, 114 multiprocessors. CPU: 20 threads. Capacity: 100000000 states, 100000000 pairs.
+
+# times in seconds; 20 CPU threads
+ROW	case	symmetry	states	expanded	GPU	CPU	same	Rust x1	Rust x20	Isabelle	result
+ROW	VMID without != 0	yes	55594682	664373113	1.8000	264.3736	yes	218.5393	47.6994	-	ok
+# no CPU search and no check: about 188 GB needed
+ROW	VMID without != 0	no	664373113	-	4.5402	-	-	-	-	-	ok
+
+0 unexpected
+# exit 0 21:32:17
+ALLDONE

@@ -14,6 +14,7 @@ struct VmParams {
     tlbi: i32,
     keep_reserved: i32,
     prop: i32,
+    sym: i32,
 }
 
 #[repr(C)]
@@ -61,6 +62,7 @@ fn params(m: &Vmids, prop: Prop) -> VmParams {
         tlbi: m.tlbi_on_rollover as i32,
         keep_reserved: m.keep_reserved as i32,
         prop: prop as i32,
+        sym: m.sym as i32,
     }
 }
 

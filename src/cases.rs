@@ -3,8 +3,10 @@
 use crate::abstraction::{class_test, samples_u32};
 use crate::models::joining::Joining as J;
 use crate::models::lifecycle::Lifecycle as L;
+use crate::models::groups::Groups as G;
 use crate::models::vmid::Vmids as V;
 use crate::models::dynvm::{Dom as DD, DynVm as DV};
+use crate::models::sriov::{Dom as SD, Sriov as SR};
 use crate::models::proxy::{Dom as PD, Proxy as PX, Senders};
 use crate::models::{bounds, counter, dma, irq, pages, vtimer};
 use crate::{all_counterexamples, check_invariant, check_secret, check_separation, Kind, Limits, Report};
@@ -320,6 +322,56 @@ pub fn all() -> Vec<Case> {
             expected: Kind::Refuted,
             run: |l| check_separation(&dma::Dma { smmu: false }, l),
         },
+        // ---- Pod groups (qed8s D12), on the design ----
+        Case {
+            name: "pod groups, rules of the spec",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&G::spec(), G::ok, l),
+        },
+        Case {
+            name: "pod groups, pods join running VMs",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&G::with_add(), G::ok, l),
+        },
+        Case {
+            name: "pod groups, join without approval check",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&G { add_rechecks_join: false, ..G::with_add() }, G::ok, l),
+        },
+        Case {
+            name: "pod groups, no owner check",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&G { owner_check: false, ..G::spec() }, G::ok, l),
+        },
+        Case {
+            name: "pod groups, start checks only the group",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&G { start_checks_members: false, ..G::spec() }, G::ok, l),
+        },
+        Case {
+            name: "pod groups, approval for one pod",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&G { group_consent: false, ..G::spec() }, G::ok, l),
+        },
+        Case {
+            name: "pod groups, guest stops removed pods",
+            layer: "orchestrator design",
+            property: "O13a-d (D12)",
+            expected: Kind::Refuted,
+            run: |l| check_invariant(&G { restart_on_change: false, ..G::spec() }, G::ok, l),
+        },
         // ---- Dynamic VMs on seL4: conditions for confidentiality (docs/plans/dynamic-vms.md) ----
         Case {
             name: "dynamic VMs, all conditions, separation",
@@ -501,6 +553,107 @@ pub fn all() -> Vec<Case> {
             property: "no owner affects other side",
             expected: Kind::Proven,
             run: |l| check_separation(&PX::fixed_rate(), l),
+        },
+        // ---- SR-IOV virtual functions for pod I/O (qed8s D11, P4, P8, X11, X12) ----
+        Case {
+            name: "SR-IOV, all conditions, separation",
+            layer: "seL4 + VM manager + device",
+            property: "no owner affects other side",
+            expected: Kind::Proven,
+            run: |l| check_separation(&SR::correct(), l),
+        },
+        Case {
+            name: "SR-IOV, all conditions, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Proven,
+            run: |l| check_secret(&SR::correct(), SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        Case {
+            name: "SR-IOV, all conditions, structure",
+            layer: "seL4 + VM manager + device",
+            property: "P8: bindings belong to the pod",
+            expected: Kind::Proven,
+            run: |l| check_invariant(&SR::correct(), SR::structure, l),
+        },
+        Case {
+            name: "SR-IOV, no binding check, separation",
+            layer: "seL4 + VM manager + device",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&SR { check_bind: false, ..SR::correct() }, l),
+        },
+        Case {
+            name: "SR-IOV, no binding check, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Proven,
+            run: |l| check_secret(&SR { check_bind: false, ..SR::correct() }, SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        // Found by the first run: if the key follows the binding N proposed, a wrong binding
+        // gives the other owner's key too, and device encryption does not help.
+        Case {
+            name: "SR-IOV, no binding check, key follows binding, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&SR { check_bind: false, key_from_table: false, ..SR::correct() }, SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        Case {
+            name: "SR-IOV, no binding check, no device crypto, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&SR { check_bind: false, inline_crypto: false, ..SR::correct() }, SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        Case {
+            name: "SR-IOV, no DMA check, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&SR { check_dma: false, ..SR::correct() }, SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        Case {
+            name: "SR-IOV, PF may attach namespaces, separation",
+            layer: "seL4 + VM manager + device",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&SR { check_pf: false, ..SR::correct() }, l),
+        },
+        Case {
+            name: "SR-IOV, no unbind on destroy, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&SR { unbind_on_destroy: false, ..SR::correct() }, SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        Case {
+            name: "SR-IOV, no reset on assign, secrecy",
+            layer: "seL4 + VM manager + device",
+            property: "nobody sees X's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&SR { reset_on_assign: false, ..SR::correct() }, SR::vary_x, vec![SD::Y, SD::N, SD::C], l),
+        },
+        Case {
+            name: "SR-IOV, no device crypto, separation",
+            layer: "seL4 + VM manager + device",
+            property: "no owner affects other side",
+            expected: Kind::Proven,
+            run: |l| check_separation(&SR { inline_crypto: false, ..SR::correct() }, l),
+        },
+        Case {
+            name: "SR-IOV, counter shown to functions, separation",
+            layer: "seL4 + VM manager + device",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&SR { counter_to_functions: true, ..SR::correct() }, l),
+        },
+        Case {
+            name: "SR-IOV, PF shows statistics, separation",
+            layer: "seL4 + VM manager + device",
+            property: "no owner affects other side",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&SR { counter_to_pf: true, ..SR::correct() }, l),
         },
         // ---- Real code: Linux KVM arm64 VMID allocator (arch/arm64/kvm/vmid.c) ----
         Case {

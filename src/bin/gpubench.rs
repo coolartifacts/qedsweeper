@@ -3,9 +3,10 @@
 //! For each case: search on the GPU, search with the same algorithm on all CPU threads,
 //! compare both sets of states, and confirm the GPU result with the small CPU checker.
 //!
-//! Usage: gpubench [--only inv|sep|sym|classes|pairs|vmid] [--cap N] [--sep-cap N] [--threads N]
-//!                 [--vmid-cap N] [--no-cpu] [--sweep-only]
+//! Usage: gpubench [--only inv|sep|sym|classes|pairs|vmid|campaign] [--cap N] [--sep-cap N] [--threads N]
+//!                 [--vmid-cap N] [--no-cpu] [--sweep-only] [--quick] [--case TEXT]
 //!
+//! `--only campaign` prints one table over CPU, GPU, symmetry and checkers (see gpubench/campaign.rs).
 //! `--only vmid` runs the Linux VMID allocator model (not part of `all`: it takes minutes).
 
 use qedsweeper::gpu;
@@ -15,6 +16,9 @@ use qedsweeper::{all_counterexamples, certify, explore as cpu_search, explore_un
 use qedsweeper::packed::{self, Params, Run, Status};
 use qedsweeper::Kind;
 use std::time::Instant;
+
+#[path = "gpubench/campaign.rs"]
+mod campaign;
 
 fn kind(r: &Run) -> Kind {
     match r.status {
@@ -38,6 +42,8 @@ fn main() {
     let mut vmid_cap: usize = 120_000_000;
     let mut no_cpu = false;
     let mut sweep_only = false;
+    let mut quick = false;
+    let mut case = String::new();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -49,6 +55,8 @@ fn main() {
             "--vmid-cap" => vmid_cap = it.next().and_then(|v| v.parse().ok()).expect("--vmid-cap N"),
             "--no-cpu" => no_cpu = true,
             "--sweep-only" => sweep_only = true,
+            "--quick" => quick = true,
+            "--case" => case = it.next().cloned().expect("--case TEXT"),
             _ => panic!("usage: gpubench [--only inv|sep|sym|classes|pairs] [--cap N] [--sep-cap N] [--threads N]"),
         }
     }
@@ -75,6 +83,8 @@ fn main() {
         wrong += vmid_sweeps(vmid_cap, threads);
     } else if only == "vmid" {
         wrong += vmid_cases(vmid_cap, threads, no_cpu);
+    } else if only == "campaign" {
+        wrong += campaign::run(threads, quick, no_cpu, &case);
     }
     println!("\n{} unexpected", wrong);
     std::process::exit(if wrong == 0 { 0 } else { 1 });
@@ -391,6 +401,7 @@ fn isabelle_check(p: &Params, states: &[u32]) -> String {
         .env("PC_WIPE", p.wipe.to_string())
         .env("PC_SCRUB", p.scrub.to_string())
         .env("PC_ALL", p.check_all.to_string())
+        .env("PC_SYM", p.sym.to_string())
         .env("PC_FILE", &file)
         .output();
     match out {
@@ -495,6 +506,7 @@ fn isabelle_check_pairs(p: &Params, u: u32, pairs: &[u64]) -> String {
         .env("PC_ALL", p.check_all.to_string())
         .env("PC_VBITS", p.vbits.to_string())
         .env("PC_OBS", u.to_string())
+        .env("PC_SYM", p.sym.to_string())
         .env("PC_FILE", &file)
         .output();
     match out {

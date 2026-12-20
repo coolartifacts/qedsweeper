@@ -13,11 +13,11 @@ fn every_case_gives_the_expected_result() {
     let mut wrong = Vec::new();
     for case in cases::all() {
         // The VMID and dynamic VM cases need up to 60 million states (minutes): run them with the tool.
-        if case.name.starts_with("vmid") || case.name.starts_with("dynamic VMs") {
+        if case.name.starts_with("vmid") || case.name.starts_with("dynamic VMs") || case.name.starts_with("SR-IOV") {
             continue;
         }
         // The interrupt, life cycle and proxy models are larger than the test limit.
-        let r = if case.name.starts_with("interrupts") || case.name.starts_with("life cycle") || case.name.starts_with("proxy") { (case.run)(&Limits::default()) } else { (case.run)(&lim) };
+        let r = if case.name.starts_with("interrupts") || case.name.starts_with("life cycle") || case.name.starts_with("pod groups") || case.name.starts_with("proxy") { (case.run)(&Limits::default()) } else { (case.run)(&lim) };
         if r.kind != case.expected {
             wrong.push(format!("{}: expected {:?}, got {:?} ({})", case.name, case.expected, r.kind, r.detail));
         }

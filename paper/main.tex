@@ -38,12 +38,14 @@ another, mostly means finding an \emph{inductive invariant}: a description of ev
 can reach. People usually write it by hand, at great cost. \emph{qedsweeper} finds it automatically. A
 fast, untrusted search on a GPU lists every reachable state of a model. A small checker then confirms
 that the list is complete (it contains the start state and every successor of every listed state) and
-that the property holds in each state. One theorem per command extends the result to values of any size.
+that the property holds in each state. One theorem per command extends the result to values of any size,
+and a second one lets search and checker keep one state for all that differ only by names.
 The answer is \emph{Proven}, \emph{Refuted} with an attack that can be replayed, or \emph{Undecided}. We
-demonstrate it on six case studies, with models of 100 to 600 lines and up to 55.6 million states: memory
+demonstrate it on seven case studies, with models of 100 to 600 lines and up to 664 million states: memory
 pages, virtual interrupts, a platform's control plane, the VMID allocator of Linux KVM, virtual machines
-created at runtime, and a message proxy. The search is 20 to 50 times faster on a consumer GPU than on 16
-CPU threads, and up to 150 times faster on an H100 than on 20 CPU cores. It found two races in a design
+created at runtime, a message proxy, and disk access through SR-IOV. On large cases the search is 20 to 50
+times faster on a consumer GPU than on 16 CPU threads, and more than 100 times faster on an H100 than on
+20 CPU threads; the check, on the CPU, is now the slowest part. The method found two races in a design
 before any code existed, and showed in a model that a race fixed in Linux in 2025 also broke the
 isolation between virtual machines. The checker is proven in Isabelle/HOL for the memory model; the other
 studies use an unproven one.
@@ -145,7 +147,10 @@ supplies the state invariant and says which states look alike to an observer.
 \paragraph{Abstraction and symmetry.}
 Classes of values go back to data independence~\cite{wolper86,lazic99} and
 abstraction~\cite{clarke94abs}, splitting classes that are too coarse to counterexample-guided
-refinement~\cite{clarke00cegar}, and symmetry reduction to Ip and Dill~\cite{ipdill96}.
+refinement~\cite{clarke00cegar}, and symmetry reduction to Ip and Dill~\cite{ipdill96}. Symmetry has been
+the subject of machine-checked proofs before: the detection of symmetries in models for SPIN was verified
+in PVS~\cite{ripon10pvs}, and in SAT solving and optimisation, symmetry breaking can be logged as a
+proof~\cite{bogaerts23symmetry} that a formally verified checker confirms~\cite{anders25symmetry}.
 
 \begin{table}[t]
   \centering
@@ -178,7 +183,8 @@ work that combines them (Table~\ref{tab:sota}). We claim the following.
 \item \textbf{One machine-checked theorem per command} that makes the finite result valid for
   values of any size (Section~\ref{sec:edge}).
 \item \textbf{Noninterference for values of any size} from a finite list of \emph{patterns of equal
-  values}, with a proven checker (Section~\ref{sec:pairs}).
+  values}, with a proven checker (Section~\ref{sec:pairs}). The checker also accepts lists reduced by
+  symmetry, for which the proof is done once per command (Section~\ref{sec:sym}).
 \item \textbf{Evidence on real problems}: a design, production code and models of a separation
   platform, with a concrete attack for each rule that turned out to be needed
   (Section~\ref{sec:cases}).
@@ -343,12 +349,13 @@ If a capacity is reached first, the result is also \textbf{Undecided}.
     Part & Status & Size \\
     \midrule
     Model, property, observation & specification, reviewed by people & in the theories \\
-    Edge and soundness theorems & proven in Isabelle/HOL & 622 lines of theory \\
+    Edge and soundness theorems & proven in Isabelle/HOL & 1{,}213 lines of theory \\
     Checker & proven, runs as generated code & generated \\
     Isabelle kernel, code generator, Poly/ML & trusted & standard \\
     Glue that passes settings and certificate & trusted & 20 lines of SML each \\
     GPU and CPU search, packing of states & \textbf{untrusted} & about 1{,}400 lines \\
-    Symmetry reduction & \textbf{untrusted} if the list is expanded (Section~\ref{sec:sym}) & \\
+    Symmetry of the model & proven in Isabelle/HOL (Section~\ref{sec:sym}) & included above \\
+    Choice of the standard form & \textbf{untrusted}, tested by the checker & included above \\
     \bottomrule
   \end{tabular}
 \end{table}
@@ -425,8 +432,8 @@ untrusted: the checker unpacks each state and works on the result.
 The checker applies every command to every listed state, with the step function of the model, and looks
 each successor up in the list. It uses none of the edges or paths that the search found. For the memory
 model it is generated from the Isabelle proof as Standard ML~\cite{haftmann10codegen}. As a test of the
-setup, we also gave this checker each accepted certificate with one state removed. It rejected every
-one.
+setup, we also gave this checker each accepted certificate with one state removed, with and without
+symmetry. It rejected every one.
 
 % ---------------------------------------------------------------------------
 \section{The Mathematics}
@@ -663,31 +670,59 @@ of counterexample-guided refinement~\cite{clarke00cegar}; the split is chosen by
 
 Pods are interchangeable, and so are the slots of a pod. Symmetry reduction~\cite{ipdill96} keeps one
 \emph{standard form} for all states that differ only by such names: the slots of each pod are sorted,
-then the pods. In the memory model this removes 12 to 46 times the states.
+then the pods. In the memory model with fixed-size values this removes 12 to 46 times the states, and up
+to 290 times with classes. For a checker, this raises a question: the list no longer contains every
+reachable state, so why should it still prove anything?
 
-\paragraph{As a compression, it is untrusted.}
-Each standard form stands for a known set of states. If the list is expanded to all of them before it is
-checked, the checker sees an ordinary list and tests (C1) to (C3) on it. A mistake in the reduction then
-produces a wrong list, and the checker rejects it like any other. Symmetry belongs to the search, not to
-the proof. The price is a check of the full list.
+\paragraph{The symmetry of the model is proven.}
+A \emph{renaming} $\pi$ moves every slot to a new place and keeps the slots of a pod together; for
+separation, the observing pod also keeps its place. Applied to a state it moves the slots, applied to a
+command it changes the slot the command names. Pages are not renamed: \cmd{Map} takes the lowest free
+page, so they are not interchangeable.
+\begin{theorem}[Symmetry, \texttt{sym\_map}, \texttt{sym\_unmap}, \texttt{sym\_write}]
+\label{thm:sym}
+For every renaming $\pi$, state $s$ and command $c$, $\step(\pi s, \pi c) = \pi\,\step(s,c)$, where one
+side is refused if and only if the other is.
+\end{theorem}
+Like the edge theorem, this is proven once per command, for any number of pods, slots and pages and for
+any values. It carries over to pairs of runs (\texttt{sym\_pedge}), and both properties are shown not to
+depend on the names of slots.
 
-\paragraph{As a shortcut for the checker, it is an assumption.}
-Checking only the standard forms is faster, but sound only if the step, the property and the observation
-really treat all pods and slots alike. This could be proven like the edge theorem, with a renaming of
-pods instead of values. So far we have only tested it, on 100{,}000 random states and renamings per case.
+\paragraph{The reduction is not trusted.}
+The search decides which standard form stands for a state, and sorting code is easy to get wrong. The
+proven checker does not rely on it. In place of (C2) it tests:
+\begin{description}
+\item[(C2$'$) Closed up to renaming:] for every $s \in L$ and every command $c$, $\step(s,c)$ is refused,
+  or a proposed $\pi$ is a valid renaming and $\pi\,\step(s,c) \in L$.
+\end{description}
+\begin{theorem}[\texttt{sym\_certificate\_sound}, \texttt{sym\_pair\_certificate\_sound}]
+If the checker accepts $L$ with (C1), (C2$'$) and (C3), the property holds in every reachable state (or
+pair) over natural numbers, whichever function proposes the renamings.
+\end{theorem}
+\begin{proof}
+By induction, every reachable state has a representative in $L$: the same state up to a renaming of slots
+and the grouping of values. The start state has one by (C1). If $s$ has the representative $a \in L$,
+each step of $s$ is matched by a step of $a$, by Theorem~\ref{thm:sym} and the edge theorem, and (C2$'$)
+gives a representative of the result, because two renamings in a row are again a renaming. The property
+holds for the representative by (C3), and so for the state.
+\end{proof}
+A wrong standard form can therefore only make the checker reject. The induction is proven once, for any
+relation between states and representatives (locale \texttt{cover}); value classes, value patterns and
+symmetry are three uses of it.
 
 \paragraph{Where our results stand.}
-The expansion is not built yet. No result confirmed by the Isabelle checker uses symmetry. In the memory
-model, all proven cases but one were also searched and checked without symmetry, and the standard forms
-stand for exactly as many states as the full search found. The exception, separation with three pods and
-2-bit values, does not fit without symmetry and rests on the assumption. The VMID results rest on it
-too, and on two further reductions that are argued by hand (Appendix~\ref{sec:vmid}).
+In the memory model, every result obtained with symmetry was also obtained without it, and the standard
+forms stand for exactly as many states as the full search found (Table~\ref{tab:perf}). Results for values
+of any size are confirmed by the proven checker both ways. Those for fixed sizes, such as 2-bit values,
+are confirmed by the Rust checker, which is not proven. For the VMID allocator, the symmetry of VMs and
+CPUs is \emph{not} proven, as that model has no Isabelle version. But for isolation in the current code it is no
+longer needed: the full search and check without symmetry confirm the result (Appendix~\ref{sec:vmid}).
 
 % ---------------------------------------------------------------------------
 \section{Case Studies}
 \label{sec:cases}
 
-Six studies test the method on different kinds of input: a component before it is written, rules a
+Seven studies test the method on different kinds of input: a component before it is written, rules a
 kernel must meet, a written specification, and code in production. Table~\ref{tab:cases} gives their
 size. Each has an appendix with the model, the variants and the attacks.
 
@@ -701,13 +736,15 @@ size. Each has an appendix with the model, the variants and the attacks.
     \toprule
     Study & Input & Lines & States & Search & Checker \\
     \midrule
-    \ref{sec:pages}~~Memory pages & model of a VM manager & 104 & 54.6 million & GPU, CPU & Isabelle and Rust \\\addlinespace[2pt]
+    \ref{sec:pages}~~Memory pages & model of a VM manager & 104 & 305.7 million & GPU, CPU & Isabelle and Rust \\\addlinespace[2pt]
     \ref{sec:irq}~~Virtual interrupts & rules found in seL4's code & 204 & 1.3 million & CPU & Rust \\\addlinespace[2pt]
     \ref{sec:design}~~Control plane & specification of qed8s & 590 & 6.6 million & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:vmid}~~VMID allocator & Linux \texttt{vmid.c}, 195 lines of C, and its callers & 590 & 55.6 million & GPU, CPU & Rust \\\addlinespace[2pt]
+    \ref{sec:vmid}~~VMID allocator & Linux \texttt{vmid.c}, 195 lines of C, and its callers & 590 & 664.4 million\textsuperscript{a} & GPU, CPU & Rust \\\addlinespace[2pt]
     \ref{sec:dynvm}~~VMs at runtime & model of seL4 with a VM manager & 321 & 11.0 million & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:proxy}~~Proxy for messages & model of a planned component & 193 & 101{,}331 & CPU & Rust \\
+    \ref{sec:proxy}~~Proxy for messages & model of a planned component & 193 & 101{,}331 & CPU & Rust \\\addlinespace[2pt]
+    \ref{sec:sriov}~~SR-IOV functions & design of qed8s pod I/O & 265 & 24.9 million & CPU & Rust \\
     \bottomrule
+    \multicolumn{6}{l}{\footnotesize \textsuperscript{a} on the GPU only; the largest one also checked has 311.7 million.}
   \end{tabular}
 \end{table}
 
@@ -732,6 +769,10 @@ concrete attack.
   shared driver VM.
 \item \textbf{Proxy.} Fresh pseudonyms in a random order hide who sends. Only messages at a fixed rate
   also hide how much is sent.
+\item \textbf{SR-IOV functions.} With its own virtual function per pod, the driver VM leaves the I/O
+  path and separation holds without padding, if a checker controls how functions are configured. The
+  first run showed that device encryption helps only if keys come from the platform's table of approved
+  volumes, not from the configuration the driver VM proposes.
 \end{itemize}
 
 \paragraph{What ``Proven'' did not cover.}
@@ -772,54 +813,96 @@ these separate answers into a statement about all runs.
 This makes the checker simple, and simple enough to prove. It does \emph{not} make it cheaper: it
 computes every successor once, as the search does. All our checkers run on the CPU, so today the check is
 the slowest part. But since each state is checked on its own, the list can be split over any number of
-threads without coordination. Our Rust checker for the memory model does this, and it has been done in a
-verified checker for timed automata~\cite{wimmer20reach}. The checker generated from Isabelle and the
-Rust checker of the other studies still use one thread.
+threads without coordination. The Rust checkers for the memory model and the VMID allocator do this, and
+it has been done in a verified checker for timed automata~\cite{wimmer20reach}. The checker generated from
+Isabelle still uses one thread.
 
 \subsection{Measurements}
 
 \begin{table}[t]
   \centering
-  \caption{Search and check on large cases, in seconds. CPU: the same algorithm on all threads of the
-  same machine. Check: the Rust checkers, on 16 threads for pages.}
+  \caption{Search and check on one machine: an H100 PCIe (80\,GB) and 20 CPU threads (Xeon Platinum 8352Y).
+  Times in seconds. Sizes are pods $\times$ slots per pod. Sym.: one standard form per group of states that
+  differ only by names. CPU: the same search on 20 threads. For separation, every pod observes in turn, and
+  pairs and times are added up.}
   \label{tab:perf}
-  \small\setlength{\tabcolsep}{4pt}
-  \begin{tabular}{llrrrrr}
+  \footnotesize\setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llrrrrrrr}
     \toprule
-    Case & GPU / CPU & States & CPU & GPU & Speed-up & Check \\
+    & & & \multicolumn{3}{c}{Search} & \multicolumn{3}{c}{Check} \\
+    \cmidrule(lr){4-6}\cmidrule(lr){7-9}
+    Case & Sym. & States or pairs & GPU & CPU & Speed-up & Rust, 1 & Rust, 20 & Isabelle, 1 \\
     \midrule
-    Pages, invariant, 3 pods & RTX 2070 S / 16 threads & 54.6 million & 9.1 & 0.45 & 20$\times$ & 5.5 \\
-    Pages, separation, 2 pods & RTX 2070 S / 16 threads & 16.7 million & 7.9 & 0.27 & 30$\times$ & 2.1 \\
-    Pages, separation, 3 pods & RTX 2070 S / 16 threads & 7.7 million & 7.0 & 0.14 & 50$\times$ & 0.9 \\
-    VMID, current code & RTX 2070 S / 16 threads & 26.0 million & 90.9 & 3.1 & 29$\times$ & -- \\
-    VMID, current code & H100 / 20 cores & 26.0 million & 146.8 & 0.98 & 150$\times$ & 193\textsuperscript{a} \\
-    VMID, without \texttt{!= 0} & RTX 2070 S / 16 threads & 55.6 million & 224.4 & 6.5 & 35$\times$ & -- \\
-    VMID, without \texttt{!= 0} & H100 / 20 cores & 55.6 million & 278.1 & 1.84 & 151$\times$ & 421\textsuperscript{a} \\
+    \multicolumn{9}{l}{\emph{Invariants, values of any size (classes)}} \\
+    \quad $2\times3$, 6 pages & no & 291{,}793 & 0.0018 & 0.145 & -- & 0.084 & 0.013 & 13.1 \\
+    \quad  & yes & 5{,}013 & 0.0018 & 0.039 & -- & 0.0052 & 0.0011 & 0.282 \\
+    \quad $3\times2$, 6 pages & no & 291{,}793 & 0.0018 & 0.150 & -- & 0.084 & 0.0090 & 11.2 \\
+    \quad  & yes & 6{,}773 & 0.0018 & 0.038 & -- & 0.0070 & 0.0012 & 0.408 \\
+    \quad $3\times3$, 5 pages & no & 769{,}051 & 0.0028 & 0.291 & -- & 0.466 & 0.071 & 45.1 \\
+    \quad  & yes & 2{,}651 & 0.0026 & 0.044 & -- & 0.0046 & 0.0016 & 0.316 \\
+    \addlinespace[2pt]
+    \multicolumn{9}{l}{\emph{Separation, values of any size (patterns)}} \\
+    \quad $3\times1$, 3 pages & no & 2{,}751 & 0.0049 & 0.071 & -- & 0.0027 & 0.0020 & 0.045 \\
+    \quad  & yes & 1{,}521 & 0.0052 & 0.061 & -- & 0.0029 & 0.0020 & 0.030 \\
+    \quad $2\times2$, 4 pages & no & 123{,}566 & 0.011 & 0.346 & -- & 0.340 & 0.036 & 5.17 \\
+    \quad  & yes & 41{,}542 & 0.012 & 0.276 & -- & 0.168 & 0.020 & 2.15 \\
+    \addlinespace[2pt]
+    \multicolumn{9}{l}{\emph{No page mapped twice, 2-bit values}} \\
+    \quad $2\times3$, 6 pages & no & 54{,}587{,}392 & 0.037 & 9.98 & 271$\times$ & 28.9 & 2.63 & -- \\
+    \quad  & yes & 1{,}196{,}032 & 0.0043 & 0.754 & 175$\times$ & 1.80 & 0.182 & -- \\
+    \quad $3\times2$, 6 pages & no & 54{,}587{,}392 & 0.037 & 9.82 & 265$\times$ & 27.2 & 2.57 & -- \\
+    \quad  & yes & 1{,}462{,}272 & 0.0048 & 0.818 & 170$\times$ & 2.35 & 0.279 & -- \\
+    \addlinespace[2pt]
+    \multicolumn{9}{l}{\emph{Separation, fixed-size values}} \\
+    \quad $2\times3$, 6 pages, 1 bit & no & 16{,}697{,}920 & 0.037 & 4.12 & 111$\times$ & 19.1 & 1.61 & -- \\
+    \quad  & yes & 730{,}464 & 0.0068 & 0.910 & 134$\times$ & 1.39 & 0.121 & -- \\
+    \quad $3\times2$, 6 pages, 1 bit & no & 7{,}700{,}736 & 0.020 & 3.15 & 157$\times$ & 7.77 & 0.614 & -- \\
+    \quad  & yes & 611{,}040 & 0.0094 & 1.20 & 128$\times$ & 1.08 & 0.107 & -- \\
+    \quad $3\times2$, 6 pages, 2 bits & no & 917{,}151{,}744 & 2.23 & 295 & 133$\times$ & 1{,}969 & 138 & -- \\
+    \quad  & yes & 78{,}633{,}984 & 0.202 & 34.3 & 170$\times$ & 269 & 17.7 & -- \\
+    \addlinespace[2pt]
+    \multicolumn{9}{l}{\emph{VMID allocator, isolation}} \\
+    \quad current code & no & 311{,}709{,}913 & 2.13 & 1{,}415 & 666$\times$ & 799 & 241 & -- \\
+    \quad  & yes & 25{,}982{,}307 & 0.843 & 112 & 132$\times$ & 96.2 & 20.1 & -- \\
+    \quad without \texttt{!= 0} & no & 664{,}373{,}113 & 4.54 & -- & -- & -- & -- & -- \\
+    \quad  & yes & 55{,}594{,}682 & 1.80 & 264 & 147$\times$ & 219 & 47.7 & -- \\
     \bottomrule
-    \multicolumn{7}{l}{\footnotesize \textsuperscript{a} one thread, on the CPU of that machine.}
   \end{tabular}
 \end{table}
 
-Table~\ref{tab:perf} shows the large cases. GPU and CPU found the same states in each. Four remarks
-help to read it.
+Table~\ref{tab:perf} compares the searches and the checkers, with and without symmetry, on one machine.
+Each time is the median of three runs, or one run if a run takes more than 20 seconds. Search times do not
+include copying the states back from the GPU. The speed-up is left out for small cases, where start-up and
+cache effects dominate. Wherever both ran, GPU and CPU found the same states, every check accepted, and the
+standard forms stand for exactly the number of states found without symmetry. The last row was searched on
+the GPU only: the CPU search and the check would need about 190\,GB of memory.
 \begin{itemize}
-\item \textbf{The factor of 150 is for the search alone}, and it compares with 20 CPU cores that are
-  slower than those of the other machine. GPU against GPU, the H100 is 3.2 to 3.5 times faster than the
-  RTX 2070 SUPER.
-\item \textbf{With the check included, the gain is small today.} The search for the current VMID code
-  takes one second on the H100, the check about three minutes. The fast search already pays off while a
-  model is being developed, when most variants are refuted or changed and nothing has to be certified.
-\item \textbf{The size of a state matters.} The RTX 2070 SUPER finds about 120 million states per second
-  in the memory model and 8 million in the VMID model, whose states are 206 bits wide and are compared
-  under 12 symmetries.
-\item \textbf{The proven checker is slower still.} The one generated from Isabelle takes 10.6\,s for
-  291{,}793 class states and 2.3\,s for 61{,}783 patterns (Appendix~\ref{sec:pages}).
+\item \textbf{GPU against CPU.} On cases with more than a million states, the H100 is 110 to 270 times
+  faster than 20 CPU threads. The factor of 666 for the full VMID search rests on a single CPU run of a
+  general-purpose search, in a process of about 60\,GB, so it says as much about that program as about
+  the hardware. On an RTX 2070 SUPER against 16 threads the factor is 20 to 50 (Appendices~\ref{sec:pages}
+  and~\ref{sec:vmid}).
+\item \textbf{Symmetry} helps the checker even more than the search, because the checker is the slow part.
+  It divides the time of the proven checker by 27 to 143 for the classes, but only by 1.5 to 2.4 for the
+  patterns, whose models are small and where the observing pod must keep its place.
+\item \textbf{With the check included, the gain is smaller.} For the VMID allocator, the search on the GPU
+  and the check on 20 threads take 21 seconds with symmetry, of which the search is 0.8. The same on the
+  CPU takes 132 seconds with symmetry and 28 minutes without. The fast search pays off most while a model is
+  being developed, when most variants are refuted or changed and nothing has to be certified.
+\item \textbf{More threads help the check}, by a factor of 8 to 15 on 20 threads for the large cases of
+  the memory model, but only 3 to 5 for the VMID allocator, where one thread first builds the lookup table.
+\item \textbf{The proven checker is the slowest}, 10 to 160 times slower than the Rust checker on one
+  thread. It looks states up in a balanced tree instead of a bit array or a sorted array, and works on
+  lists instead of packed words.
+\item \textbf{The size of a state matters.} The H100 finds 1.5 billion states per second in the memory
+  model. In the VMID model, whose states are 206 bits wide, it finds 147 million, and 31 million when each
+  state is also compared under 12 symmetries.
 \end{itemize}
 
 The studies without a GPU version are small enough for the CPU, including the check: 6.7\,s for the
 interrupt model, 0.2\,s for the final rules of the pod life cycle, and one to two minutes for separation
 of VMs at runtime. GPUexplore reports up to 144 million states per second~\cite{wijs24multigpu}; its
-models, hardware and state sizes differ, so this only shows that our search is in the same range.
+models, hardware and state sizes differ, so this is not a comparison.
 
 \subsection{Manual work}
 
@@ -827,7 +910,8 @@ We did not measure the effort against an interactive proof of the same models. W
 work disappears and which remains. Nobody writes or repairs an invariant; after a change to a rule, the
 search runs again. What remains is the model, the property, and for values of any size one edge theorem
 per command, whose proofs in the memory model are one line each. All theories of the memory model,
-including the proof of both checkers, have 622 lines. For comparison, the direct Isabelle proof of the
+including the proofs of the four checkers (invariants and separation, each with and without symmetry), have
+1{,}213 lines; symmetry accounts for about half of them. For comparison, the direct Isabelle proof of the
 control plane has about 1{,}600 lines and five invariants written by hand, and in return covers any
 number of objects.
 
@@ -867,7 +951,10 @@ with known answers, and its rule is argued, not proven in Isabelle.
 
 \begin{itemize}
 \item \textbf{Only the memory model uses the proven checker.} The other studies use the Rust checker,
-  which tests the same conditions but is not proven.
+  which tests the same conditions but is not proven. In the memory model, the proven checker is used for
+  values of any size, not for the larger cases with fixed-size values.
+\item \textbf{Symmetry is proven for the memory model only.} For the VMID allocator, isolation in the
+  current code was also checked without symmetry; the other properties and variants rely on it.
 \item \textbf{The proven checker runs outside Isabelle}, so the code generator and Poly/ML are trusted.
   Importing the result as a theorem is possible but slower.
 \item \textbf{Models are written by hand.} That they match the real component is reviewed, not proven:
@@ -919,18 +1006,24 @@ the second fails.
 qedsweeper separates finding a proof from checking it. A search finds every reachable state of a model,
 which is the inductive invariant that people otherwise write by hand, and a small checker confirms state
 by state that nothing is missing and nothing is bad. One theorem per command extends the result to values
-of any size, and pairs of runs extend it to separation. On six case studies it proved the versions with all
+of any size, and pairs of runs extend it to separation. On seven case studies it proved the versions with all
 rules and refuted broken ones with concrete attacks, in a design, in models of a separation platform, and
 in a model of Linux kernel code. Next come a generic Isabelle theorem, so that every study can use a
-proven checker; a parallel checker, now that the search is no longer the slow part; a proof of symmetry;
-and a cutoff theorem for the sizes.
+proven checker and a proven symmetry; a faster proven checker, on several threads, now that the search is no
+longer the slow part; and a cutoff theorem for the sizes.
 
 % ---------------------------------------------------------------------------
 \begin{thebibliography}{99}\small
+\bibitem{anders25symmetry} M.~Anders, B.~Bogaerts, B.~Bog\o{}, A.~Gontier, W.~Koops, C.~McCreesh,
+  M.~O.~Myreen, J.~Nordstr\"om, A.~Oertel, A.~Rebola-Pardo, Y.~K.~Tan. Faster certified symmetry breaking
+  using orders with auxiliary variables. 2025. arXiv:2511.16637.
 \bibitem{barthe04selfcomp} G.~Barthe, P.~R.~D'Argenio, T.~Rezk. Secure information flow by
   self-composition. \emph{CSFW}, 2004.
 \bibitem{bishop96toctou} M.~Bishop, M.~Dilger. Checking for race conditions in file accesses.
   \emph{Computing Systems} 9(2):131--152, 1996.
+\bibitem{bogaerts23symmetry} B.~Bogaerts, S.~Gocht, C.~McCreesh, J.~Nordstr\"om. Certified symmetry and
+  dominance breaking for combinatorial optimisation. \emph{Journal of Artificial Intelligence Research},
+  2023. doi:10.1613/jair.1.14296.
 \bibitem{clarke94abs} E.~M.~Clarke, O.~Grumberg, D.~E.~Long. Model checking and abstraction.
   \emph{ACM Transactions on Programming Languages and Systems} 16(5), 1994.
 \bibitem{clarke00cegar} E.~Clarke, O.~Grumberg, S.~Jha, Y.~Lu, H.~Veith. Counterexample-guided
@@ -969,6 +1062,8 @@ and a cutoff theorem for the sizes.
   Assistant for Higher-Order Logic}. LNCS 2283, Springer, 2002.
 \bibitem{qed8s} qed8s: a container platform on seL4 with end-to-end proofs. Design and
   specification, \url{https://github.com/coolartifacts/qed8s}, 2026.
+\bibitem{ripon10pvs} S.~Ripon, A.~Miller. Verification of symmetry detection using PVS.
+  \emph{Electronic Communications of the EASST} 35, 2010. doi:10.14279/tuj.eceasst.35.555.
 \bibitem{rushby92} J.~Rushby. Noninterference, transitivity, and channel-control security policies.
   Technical report CSL-92-02, SRI International, 1992.
 \bibitem{sel4src} seL4 microkernel source code, \url{https://github.com/seL4/seL4}, commit
@@ -1007,7 +1102,8 @@ and a cutoff theorem for the sizes.
 
 This is the example of Section~\ref{sec:setting}. The sizes are the number of pods, of slots per pod and
 of pages. The measurements were taken on a machine with an NVIDIA RTX 2070 SUPER (8\,GB, 40
-multiprocessors) and 16 CPU threads, with CUDA 11.3, Isabelle2026 and Poly/ML.
+multiprocessors) and 16 CPU threads, with CUDA 11.3, Isabelle2026 and Poly/ML. Table~\ref{tab:perf} has
+the same cases on a larger machine.
 
 \paragraph{GPU search.}
 Table~\ref{tab:gpu} compares the GPU and the CPU on the invariant ``no page mapped twice'' and on
@@ -1036,8 +1132,10 @@ proven one is confirmed by the Rust checker.
 
 \paragraph{Symmetry.}
 Figure~\ref{fig:sym} shows the effect of symmetry reduction. It removes 12 to 46 times the states
-with the same verdicts. The separation case with three pods and 2-bit values, undecided without
-symmetry at the cap of $10^8$ pairs, is proven with $26.2$ million pairs in 0.54\,s.
+with the same verdicts. The separation case with three pods and 2-bit values reaches the cap of $10^8$
+pairs on this GPU without symmetry; with it, $26.2$ million pairs are enough, found in 0.54\,s. On the
+H100, the case was also searched and checked without symmetry: $305.7$ million pairs per observing pod,
+the number the standard forms stand for.
 
 \begin{figure}[t]
   \centering
@@ -1050,21 +1148,22 @@ symmetry at the cap of $10^8$ pairs, is proven with $26.2$ million pairs in 0.54
       xticklabels={{Invariant\\2$\times$3},{Invariant\\3$\times$2},{Separation\\2$\times$3},{Separation\\3$\times$2},{Separation\\3 pods, 2 bits}},
       xtick=data, x tick label style={align=center, font=\footnotesize},
       legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, font=\footnotesize},
-      ymin=1e5, ymax=3e8]
-      \addplot[fill=gray!50] coordinates {(inv2x3,54587392) (inv3x2,54587392) (sep2x3,8348960) (sep3x2,2566912) (sep3p2b,100000000)};
+      ymin=1e5, ymax=1e9]
+      \addplot[fill=gray!50] coordinates {(inv2x3,54587392) (inv3x2,54587392) (sep2x3,8348960) (sep3x2,2566912) (sep3p2b,305717248)};
       \addplot[fill=blue!55] coordinates {(inv2x3,1196032) (inv3x2,1462272) (sep2x3,365232) (sep3x2,203680) (sep3p2b,26211328)};
       \legend{without symmetry, with symmetry}
     \end{axis}
   \end{tikzpicture}
-  \caption{States (invariant) or pairs (separation) visited with and without symmetry reduction.
-  The last case stops at the cap of $10^8$ pairs without symmetry and is proven with it.}
+  \caption{States (invariant) or pairs (separation, one observing pod) visited with and without symmetry
+  reduction. The last case without symmetry was run on the H100.}
   \label{fig:sym}
 \end{figure}
 
 \paragraph{Values of any size.}
 Table~\ref{tab:isabelle} shows the runs whose certificates are checked by the checker generated from
 Isabelle. A certificate of 291{,}793 class states proves ``free pages hold 0'' for page contents of
-any size in about 10\,s. Separation for values of any size is proven with 61{,}783 patterns per
+any size in about 10\,s; with symmetry, 6{,}773 states are enough (Table~\ref{tab:perf}).
+Separation for values of any size is proven with 61{,}783 patterns per
 observing pod, checked in 2.3\,s each. In every proven case, the certificate with one state removed
 was rejected.
 
@@ -1352,8 +1451,11 @@ labels renamed in order of appearance, so the state space is finite and covers a
 rollovers. Three reductions keep it small: the three VMs with one vCPU are interchangeable, so are
 the two CPUs (the model lets the rollover visit the CPUs in any order, which includes the code's
 order), and values the code can no longer read, such as a local variable after its last use, are
-reset. Like the symmetry of Section~\ref{sec:sym}, the renaming of generations and these reductions
-are argued by hand, not proven. The model is written in Rust for the CPU sweep and by hand in CUDA
+reset. The renaming of generations and these reductions are argued by hand, not proven. For the first two,
+the interchangeable VMs and CPUs, the current code was also searched and checked without them:
+311{,}709{,}913 states, exactly as many as the 25{,}982{,}307 standard forms stand for, and isolation holds
+in all of them. The variant without the \texttt{!= 0} check was searched without them on the GPU
+only, with the same agreement (664{,}373{,}113 states). The model is written in Rust for the CPU sweep and by hand in CUDA
 for the GPU; the two step functions were compared on every command of 300{,}000 states of each
 variant, about 3.8 million steps, with no difference.
 
@@ -1401,7 +1503,7 @@ anyway. Whether it matters under Arm's weaker memory model is outside the model.
 
 \paragraph{GPU against CPU.}
 Table~\ref{tab:vmidgpu} compares the GPU sweep with the same search on all CPU threads of the same
-machine, on two machines: the RTX 2070 SUPER of Appendix~\ref{sec:pages} with 16 threads, and an
+machine, in an earlier series of runs on two machines: the RTX 2070 SUPER of Appendix~\ref{sec:pages} with 16 threads, and an
 H100 PCIe (80\,GB) with 20 cores. Both searches stop where the property breaks and keep their states
 in memory; the times cover the search alone, without copying the states back from the GPU, without
 the checker and without grouping counterexamples. Every complete GPU search found exactly the
@@ -1409,8 +1511,10 @@ states of the CPU search. The GPU states are 206 bits, kept as four 64-bit words
 hash table that holds a fingerprint and the index of each state, because a state is too large for
 one atomic operation. The H100 machine's CPU cores are slower than those of the first machine (147
 against 91 seconds for the same search), so its speed-up also reflects a weaker CPU; compared GPU
-with GPU, the H100 is 3.2 to 3.5 times faster than the RTX 2070 SUPER. Checking a certificate of 26 million states takes 2.3 to 3.2 minutes on one CPU thread,
-far longer than the GPU search: the checker, now the slowest part, is the part to make parallel.
+with GPU, the H100 is 3.2 to 3.5 times faster than the RTX 2070 SUPER.
+The runs of Table~\ref{tab:perf} were made later on another H100 machine, which explains the different
+times for the same search. There, checking the 26 million states took 96 seconds on one thread and 20 on 20
+threads, far longer than the GPU search.
 The variant without the TLB flush does not fit the memory of the CPU machines we used: on the CPU
 it stopped after 600 million states and 190\,GB, while the H100 reached $10^9$ states in 30\,s and had found 44 million breaking steps when its memory was full.
 
@@ -1501,8 +1605,11 @@ returns zeroed memory; each slot's memory comes from its own untyped region; rev
 derived mapping, the pod's and N's; N gets only virtio pages; components hold only the capabilities
 of their interface; and pod I/O is encrypted and padded. Two of these, zeroing and revoke, should
 follow from seL4's functional correctness, if those proofs carry over to a system whose
-capabilities change at runtime; that is a question for the seL4 proof experts. Padding was missing
-from the qed8s specification, which protected only the content of pod I/O.
+capabilities change at runtime; that is a question for the seL4 proof experts. The qed8s
+specification listed the sizes, addresses and timing of pod I/O as leaks to the node VM that it
+accepts; the model shows that through a shared, untrusted driver VM these leaks are a channel between
+owners. Rather than pad all pod I/O, qed8s now gives each pod its own SR-IOV virtual functions
+(Appendix~\ref{sec:sriov}).
 
 % ---------------------------------------------------------------------------
 \section{A Proxy That Hides Who Sends}
@@ -1525,5 +1632,71 @@ states): otherwise the size of a batch tells N, and through N the other owners, 
 \paragraph{Assumptions.} Encryption hides the content, all messages have the same size, N cannot guess a
 pseudonym, and P accepts each one once. The random order is handled by matching each order with an
 equally likely one in the second run; this step is argued, not checked.
+
+% ---------------------------------------------------------------------------
+\section{Pod I/O Through SR-IOV Virtual Functions}
+\label{sec:sriov}
+
+The results of Appendices~\ref{sec:dynvm} and~\ref{sec:proxy} led qed8s to a different I/O path: each
+pod gets its own virtual functions of SR-IOV network and disk devices, so the shared driver VM is no
+longer between the pod and the device. The driver VM still runs the driver of the physical function,
+which configures the device; in the new design it only proposes configuration commands, and a small
+proven checker accepts those that match the platform's table of approved networks and volumes. This
+study checks that design before any code exists.
+
+\paragraph{Model.} Two owners X and Y, the driver VM N and the control plane C. Two pod slots host
+pods of either owner over time. A disk device has two virtual functions and two namespaces; namespace
+$o$ is owner $o$'s volume and outlives its pods. C assigns a free function to a new pod and takes it
+back on destroy. N proposes: bind a namespace to a function, map a function's DMA to a frame, attach a
+namespace to the physical function, and read through it. A pod writes its frame, stores it through its
+function to its namespace, or loads from there. The device encrypts with the key loaded into the
+function. Each function keeps internal state (the last data it moved), and the device counts its
+operations. Policy as in Appendix~\ref{sec:dynvm}: transitive, no owner may influence the other owner
+or N.
+
+\begin{table}[t]
+\centering
+\caption{SR-IOV virtual functions (16 CPU threads). Sep.: separation, transitive; Sec.: nobody else
+sees X's values.}
+\label{tab:sriov}
+\small
+\begin{tabular}{lcc}
+\toprule
+Configuration & Sep. & Sec. \\
+\midrule
+All conditions (also: bindings belong to the pod, proven) & proven & proven \\
+No check of bindings & attack & proven \\
+\quad and the key follows the proposed binding & & attack \\
+\quad and no encryption in the device & & attack \\
+No check of DMA mappings & & attack \\
+Physical function may attach a pod's namespace & attack & \\
+Binding kept after destroy & & attack \\
+Function not reset before reassignment & & attack \\
+No encryption in the device & proven & \\
+Device shows its counter to every function & attack & \\
+Physical function shows statistics to N & attack & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Results.} Table~\ref{tab:sriov}. With all conditions, separation, secrecy and the binding
+invariant are proven and certified (357{,}944, 67{,}392 and 44{,}188 states). Each condition left out
+gives an attack, except encryption in the device, which nothing in the model needs: with correct
+bindings no other domain reaches the namespace. It protects only against what the model leaves out,
+the medium outside the device. Without the binding check, the attack on separation took the largest
+search, 24.9 million pairs.
+
+\paragraph{Finding.} The first version of the rule said that the crypto component loads the keys of
+whatever namespace is bound to the function. The check of the variant without the binding check,
+expected to be proven because of encryption, found an attack instead: N binds Y's function to X's
+namespace, the crypto component loads X's key into it, and Y reads X's data in plain text. Encryption
+was no second line of defence at all. In the corrected rule the key comes from the table of volumes the
+pod may use, never from the proposed command; a wrong binding then yields only data the pod cannot
+decrypt, and secrecy is proven even without the binding check. The qed8s specification was changed
+accordingly before any code was written.
+
+\paragraph{Assumptions.} The device keeps its functions apart, a reset clears a function, and its
+encryption is sound; these are hardware assumptions of the platform. Timing and shared bandwidth are
+accepted leaks, and interrupts are covered by Appendix~\ref{sec:irq}.
 
 \end{document}
