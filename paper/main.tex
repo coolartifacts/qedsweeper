@@ -41,7 +41,7 @@ that the list is complete (it contains the start state and every successor of ev
 that the property holds in each state. One theorem per command extends the result to values of any size,
 and a second one lets search and checker keep one state for all that differ only by names.
 The answer is \emph{Proven}, \emph{Refuted} with an attack that can be replayed, or \emph{Undecided}. We
-demonstrate it on seven case studies, with models of 100 to 600 lines and up to 664 million states: memory
+demonstrate it on seven case studies, with models of 100 to 950 lines and up to 664 million states: memory
 pages, virtual interrupts, a platform's control plane, the VMID allocator of Linux KVM, virtual machines
 created at runtime, a message proxy, and disk access through SR-IOV. On large cases the search is 20 to 50
 times faster on a consumer GPU than on 16 CPU threads, and more than 100 times faster on an H100 than on
@@ -738,7 +738,7 @@ size. Each has an appendix with the model, the variants and the attacks.
     \midrule
     \ref{sec:pages}~~Memory pages & model of a VM manager & 104 & 305.7 million & GPU, CPU & Isabelle and Rust \\\addlinespace[2pt]
     \ref{sec:irq}~~Virtual interrupts & rules found in seL4's code & 204 & 1.3 million & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:design}~~Control plane & specification of qed8s & 590 & 6.6 million & CPU & Rust \\\addlinespace[2pt]
+    \ref{sec:design}~~Control plane & specification of qed8s & 933 & 6.6 million & CPU & Rust \\\addlinespace[2pt]
     \ref{sec:vmid}~~VMID allocator & Linux \texttt{vmid.c}, 195 lines of C, and its callers & 590 & 664.4 million\textsuperscript{a} & GPU, CPU & Rust \\\addlinespace[2pt]
     \ref{sec:dynvm}~~VMs at runtime & model of seL4 with a VM manager & 321 & 11.0 million & CPU & Rust \\\addlinespace[2pt]
     \ref{sec:proxy}~~Proxy for messages & model of a planned component & 193 & 101{,}331 & CPU & Rust \\\addlinespace[2pt]
@@ -760,7 +760,8 @@ concrete attack.
   virtual machine that owns it runs.
 \item \textbf{Control plane.} Two races in the specification: a pod could be started, or connected to a
   network, after the deletion or withdrawal that forbids it. Both were fixed before any code was written,
-  and the fixed rules are proven.
+  and the fixed rules are proven. Rules for several pods in one virtual machine were checked before they
+  entered the specification.
 \item \textbf{VMID allocator.} The current Linux code is proven in the model. The code before a fix of
   2025 fails in six ways, five of which break the isolation between virtual machines, which the
   description of the fix does not mention.
@@ -1292,7 +1293,7 @@ the withdrawal of an approval to use another owner's network, is committed, noth
 connected again without new signatures.
 
 \paragraph{Models.}
-Two models cover this rule. The \emph{life-cycle model} has one pod object, its owner and a second
+Two models cover this rule; a third one, for pods that share a virtual machine, follows below. The \emph{life-cycle model} has one pod object, its owner and a second
 owner, the API front end and the log, a controller, the scheduler and the node agents of two nodes.
 The \emph{joining model} has a pod of owner A, a network or volume of owner B, B's approvals and
 their withdrawal, and the node agent that connects the pod. In both, the network keeps every signed
@@ -1410,6 +1411,45 @@ models stayed true, and both fixes held.
     an update changes the kind of an object & failed Isabelle proof; attack log checked in Isabelle & an update keeps the kind \\
     the cluster owner admits its own key & failed Isabelle proof; attack log checked in Isabelle & this key is never admitted \\
     node admission is check-then-act & stating the Isabelle theorem & conditional entry \emph{Admitted} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Pod groups: several pods in one virtual machine.}
+By default every pod is its own virtual machine, which costs memory and start-up time. The specification
+therefore lets an owner sign a \emph{pod group}, whose pods share one machine. Inside it, only the guest
+kernel keeps the pods apart, and that kernel is untrusted: the platform can stop the whole machine, but
+not one pod in it. A third model checks the rules for this. It has one group of owner A, two pods that
+name it, signed by A or by another owner B, up to three machines for the group over time, and a volume of
+B with B's approval, which can name one pod or the group and can be withdrawn. The guest may ignore a
+request to stop a pod. Four properties are checked together: when a machine starts or a pod joins it, every
+pod alive in it is still wanted; all of them belong to the group's owner; a connected volume reaches only
+pods its owner approved; and the log knows every pod that is alive in a machine.
+
+With all rules the properties are proven, with 336{,}433 states in about 2\,s, and each rule left out gives
+an attack (Table~\ref{tab:groups}). Two results shaped the specification. A pod is never removed from a
+running machine: the machine is stopped and started again with the current members. Adding a pod to a
+running machine, in contrast, is safe, if the log entry for it checks the approval again, so growing a
+group needs no restart. Pod groups were added after the Isabelle proof described above, which does not
+cover them; the result holds for the sizes of the model.
+
+\begin{table}[t]
+  \centering
+  \caption{Pod groups: the rules of the specification, and the attack found when one is left out.}
+  \label{tab:groups}
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{5.9cm}r>{\raggedright\arraybackslash}p{7.3cm}}
+    \toprule
+    Variant & States & Result \\
+    \midrule
+    all rules & 336{,}433 & Proven \\
+    all rules, pods may join a running machine & 336{,}433 & Proven \\
+    \midrule
+    joining does not check the approval again & 391{,}841 & B withdraws the approval; a new pod joins and reaches B's volume \\
+    a pod may name another owner's group & 1{,}361{,}320 & B's pod runs in A's machine \\
+    a start checks only the group & 610{,}040 & the machine starts with a pod deleted before \\
+    an approval for one pod is enough & 556{,}069 & B approves one pod, and the other reaches the volume too \\
+    the guest is asked to stop a removed pod & 945{,}748 & the guest keeps it running, unknown to the log \\
     \bottomrule
   \end{tabular}
 \end{table}
