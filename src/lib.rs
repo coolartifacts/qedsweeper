@@ -16,6 +16,7 @@ pub mod packed;
 pub mod gpu;
 #[cfg(feature = "gpu")]
 pub mod gpu_vmid;
+pub mod isa;
 pub mod pair;
 pub mod props;
 pub mod quiet;

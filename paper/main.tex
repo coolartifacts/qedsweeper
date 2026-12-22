@@ -35,27 +35,30 @@
 \begin{abstract}
 Proving that a system never reaches a bad state, or that one part of it learns nothing about
 another, mostly means finding an \emph{inductive invariant}: a description of every state the system
-can reach. People usually write it by hand, at great cost. \emph{qedsweeper} finds it automatically. A
-fast, untrusted search on a GPU lists every reachable state of a model. A small checker then confirms
+can reach. It has so far been written by hand, at great cost. \emph{qedsweeper} finds it automatically.
+A fast, untrusted search on a GPU lists every reachable state of a model. A small checker then confirms
 that the list is complete (it contains the start state and every successor of every listed state) and
-that the property holds in each state. One theorem per command extends the result to values of any size,
-and a second one lets search and checker keep one state for all that differ only by names.
-The answer is \emph{Proven}, \emph{Refuted} with an attack that can be replayed, or \emph{Undecided}. We
-demonstrate it on seven case studies, with models of 100 to 950 lines and up to 664 million states: memory
-pages, virtual interrupts, a platform's control plane, the VMID allocator of Linux KVM, virtual machines
-created at runtime, a message proxy, and disk access through SR-IOV. On large cases the search is 20 to 50
-times faster on a consumer GPU than on 16 CPU threads, and more than 100 times faster on an H100 than on
-20 CPU threads; the check, on the CPU, is now the slowest part. The method found two races in a design
-before any code existed, and showed in a model that a race fixed in Linux in 2025 also broke the
-isolation between virtual machines. The checker is proven in Isabelle/HOL for the memory model; the other
-studies use an unproven one.
+that the property holds in each state. To keep the list finite when values can have any size, one
+theorem per command shows that the values can be replaced by a few classes. A second theorem lets the
+search and the checker keep one state for each group of equivalent states, those that differ only by
+the names of interchangeable parts. The answer is \emph{Proven}, \emph{Refuted} with an attack that can
+be replayed, or \emph{Undecided}.
+
+We demonstrate qedsweeper on seven case studies, with models of 100 to 950 lines and up to 664 million
+states: memory pages, virtual interrupts, a platform's control plane, the VMID allocator of Linux KVM,
+virtual machines created at runtime, a message proxy, and disk access through SR-IOV. On large cases
+the search is more than 100 times faster on an H100 GPU than on 20 CPU threads, and the check is now
+the slowest part of the proof. The method found two races in a design before any code existed, and
+showed in a model that a race fixed in Linux in 2025 also broke the isolation between virtual machines.
+Every result reported as proven is confirmed by a checker proven in Isabelle/HOL.
 \end{abstract}
 
 \begin{figure}[!h]
   \centering
   \includegraphics[width=0.88\linewidth]{figures/overview.pdf}
-  \caption{qedsweeper. The search is not trusted: it only proposes a list of states, which the
-  checker accepts or rejects.}
+  \caption{qedsweeper. The search path is not trusted: it only proposes a list of states. The check
+  path accepts or rejects it, with a checker and reductions that are proven once in Isabelle. The model
+  is not proven: it is the specification, which people review.}
   \label{fig:overview}
 \end{figure}
 
@@ -65,24 +68,34 @@ studies use an unproven one.
 \paragraph{A concrete case.}
 qed8s~\cite{qed8s} is a container platform in development. Workloads of different owners share
 hardware, and the software that keeps them apart is to be proven, on top of the verified microkernel
-seL4~\cite{klein09sel4,murray13infoflow}. Its design lists requirements such as these:
-\begin{itemize}
-\item \textbf{Memory.} Each pod gets only its own memory, and memory is wiped before it is reused
-  (P2, P3).
-\item \textbf{No influence.} A component can change or learn only what its capabilities allow, also
-  when pods are created and destroyed at runtime (P1).
-\item \textbf{Control.} A pod is started or connected only if that is still allowed at that moment;
-  once a deletion is committed, nothing starts it again (O5, O9).
-\item \textbf{Untrusted drivers.} The virtual machine that runs the device drivers never sees pod
-  memory or readable pod traffic (P2, P5).
-\end{itemize}
+seL4~\cite{klein09sel4,murray13infoflow}. Table~\ref{tab:req} lists four of its requirements. Each is a
+statement of one of two kinds: either no reachable state is bad, or what one pod can see does not depend
+on what others do.
+
+\begin{table}[h]
+  \centering
+  \caption{Four requirements of qed8s, with their statements in its specification.}
+  \label{tab:req}
+  \small
+  \begin{tabular}{>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{7.6cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{2.4cm}}
+    \toprule
+    Requirement & What it says & Statement & Kind \\
+    \midrule
+    Memory & Each pod gets only its own memory, and memory is wiped before it is reused & P2, P3 & no bad state \\\addlinespace[2pt]
+    No influence & A pod can change or learn only what its capabilities allow, also when pods are created and destroyed at runtime & P1 & separation \\\addlinespace[2pt]
+    Control & A pod is started or connected only while that is still allowed; once its deletion is committed, nothing starts it again & O5, O9 & no bad state \\\addlinespace[2pt]
+    Untrusted drivers & The virtual machine that runs the device drivers never sees pod memory or readable pod data & P2, P5, P8 & both \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
 seL4 comes with proofs for the kernel's part of such guarantees. The components above it do not, and
 each needs its own proof.
 
 \paragraph{The general problem.}
 None of this is specific to containers. Hypervisors, operating systems, protocols and allocators all
-come with statements of two forms: \emph{no reachable state is bad}, and \emph{what one party sees
-does not depend on what another party does}. An interactive proof of either needs an inductive
+come with statements of the same two kinds: \emph{no reachable state is bad}, and \emph{what one party
+sees does not depend on what another party does}. An interactive proof of either needs an inductive
 invariant, strong enough to imply the statement and preserved by every operation. This dominates the
 cost: the authors of seL4 report that 80\,\% of the effort in their first refinement proof went into
 establishing invariants~\cite{klein10cacm}. A model checker finds the set of reachable states
@@ -95,8 +108,8 @@ qedsweeper takes the search from model checking and the trust from theorem provi
 \item \textbf{The search is fast and untrusted.} It runs on a GPU and writes the set of
   reachable states as a \emph{certificate}. This set is the inductive invariant.
 \item \textbf{The checker is small.} It never searches. It looks at each listed state on its own
-  and checks three conditions (Section~\ref{sec:criteria}). It can be proven once, and for our
-  memory model it is, in Isabelle/HOL~\cite{nipkow02isabelle}.
+  and checks three conditions (Section~\ref{sec:criteria}). It is proven once, in
+  Isabelle/HOL~\cite{nipkow02isabelle}; each study adds only its model, written again in Isabelle.
 \item \textbf{Values of any size are grouped into classes}, such as ``zero'' and ``not zero''. That
   such a grouping can be exact when a program only copies or compares values is known as data
   independence~\cite{wolper86,lazic99}, a case of abstraction in model checking~\cite{clarke94abs}.
@@ -154,8 +167,9 @@ proof~\cite{bogaerts23symmetry} that a formally verified checker confirms~\cite{
 
 \begin{table}[t]
   \centering
-  \caption{Where qedsweeper stands. ``By hand'': supplied by the user. The entries describe the cited
-  papers, not every later version of a tool.}
+  \caption{Where qedsweeper stands. ``By hand'': supplied by the user. ``What must be trusted'' is the
+  software a result relies on; for every tool, the model or specification must also be right. The entries
+  describe the cited papers, not every later version of a tool.}
   \label{tab:sota}
   \footnotesize\setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.1cm}}
@@ -164,12 +178,13 @@ proof~\cite{bogaerts23symmetry} that a formally verified checker confirms~\cite{
     \midrule
     TLC~\cite{yu99tlc} & automatic & -- & -- & the model checker \\\addlinespace[2pt]
     GPUexplore 3~\cite{wijs23gpuexplore3} & automatic, GPU & -- & -- & the model checker \\\addlinespace[2pt]
-    Certified timed automata~\cite{wimmer20reach} & automatic & clock value & -- & Isabelle, generated code \\\addlinespace[2pt]
+    Certified timed automata~\cite{wimmer20reach} & automatic & clock value & -- & Isabelle and its code generator \\\addlinespace[2pt]
     IC3PO, DistAI~\cite{goel21ic3po,yao21distai} & automatic & number of nodes & -- & the SMT solver \\\addlinespace[2pt]
     Nickel~\cite{sigurbjarnarson18nickel} & by hand & fixed-width value & yes & SMT solver and its front end \\\addlinespace[2pt]
     seL4, SeKVM~\cite{murray13infoflow,li21sekvm} & by hand & size and value & yes & the theorem prover \\\addlinespace[2pt]
-    \textbf{qedsweeper} & automatic, GPU & value & yes & Isabelle, generated code (memory model); Rust checker (other studies) \\
+    \textbf{qedsweeper} & automatic, GPU or CPU & value\textsuperscript{a} & yes & Isabelle and its code generator \\
     \bottomrule
+    \multicolumn{5}{l}{\footnotesize \textsuperscript{a} classes proven for the memory model; elsewhere fixed sizes, or classes argued by hand.} \\
   \end{tabular}
 \end{table}
 
@@ -326,7 +341,8 @@ and a rejection proves nothing.
 
 \subsection{Overview}
 
-A run goes through four parts (Figure~\ref{fig:overview}).
+A run goes through four parts (Figure~\ref{fig:overview}). Model, search and replay form the
+\emph{search path}, which is not trusted; the checker forms the \emph{check path}.
 \begin{enumerate}
 \item \textbf{Model.} Choose the sizes, the property and the classes of values. The model is written
   by hand.
@@ -341,7 +357,8 @@ If a capacity is reached first, the result is also \textbf{Undecided}.
 
 \begin{table}[t]
   \centering
-  \caption{What is trusted, for results that use the checker proven in Isabelle.}
+  \caption{What is trusted. Sizes are for the memory model; for the other studies, the generic checker
+  and its proof have 288 lines and each model 100 to 470 (Table~\ref{tab:isa}).}
   \label{tab:trust}
   \small\setlength{\tabcolsep}{4pt}
   \begin{tabular}{>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{5.4cm}l}
@@ -352,8 +369,9 @@ If a capacity is reached first, the result is also \textbf{Undecided}.
     Edge and soundness theorems & proven in Isabelle/HOL & 1{,}213 lines of theory \\
     Checker & proven, runs as generated code & generated \\
     Isabelle kernel, code generator, Poly/ML & trusted & standard \\
-    Glue that passes settings and certificate & trusted & 20 lines of SML each \\
+    Glue that passes settings and certificate & trusted & 20 to 30 lines of SML each \\
     GPU and CPU search, packing of states & \textbf{untrusted} & about 1{,}400 lines \\
+    Rust model and encoding of states as integers & \textbf{untrusted}, decoded by the checker & per study \\
     Symmetry of the model & proven in Isabelle/HOL (Section~\ref{sec:sym}) & included above \\
     Choice of the standard form & \textbf{untrusted}, tested by the checker & included above \\
     \bottomrule
@@ -361,11 +379,10 @@ If a capacity is reached first, the result is also \textbf{Undecided}.
 \end{table}
 
 A mistake in an untrusted part can only make the checker reject (Table~\ref{tab:trust}). The search is
-the most complex and fastest-changing part, so this is where it matters most. The studies other than
-the memory model use a checker written in Rust. It tests (C1) to (C3) as well and shares only the
-model's step function with the search, but it is not proven, so for them it belongs to the trusted
-parts. For separation it first tries the unwinding conditions~\cite{rushby92} on single states, which are
-stricter than separation but need no pairs, and turns to pairs of runs if they fail.
+the most complex and fastest-changing part, so this is where it matters most. The other studies use the
+same checker in a generic form (theory \texttt{Sweep}, Section~\ref{sec:checker}); for them the model is
+written a second time, in Isabelle, and the Rust model only drives the search. A second checker, in Rust,
+tests the same conditions faster and is used while a model is developed; no result rests on it alone.
 
 \subsection{The search}
 \label{sec:sweep}
@@ -428,12 +445,26 @@ tables has so many states that it must first be reduced by classes or a coarser 
 untrusted: the checker unpacks each state and works on the result.
 
 \subsection{The checker}
+\label{sec:checker}
 
 The checker applies every command to every listed state, with the step function of the model, and looks
-each successor up in the list. It uses none of the edges or paths that the search found. For the memory
-model it is generated from the Isabelle proof as Standard ML~\cite{haftmann10codegen}. As a test of the
-setup, we also gave this checker each accepted certificate with one state removed, with and without
-symmetry. It rejected every one.
+each successor up in the list. It uses none of the edges or paths that the search found. It is generated
+from the Isabelle proof as Standard ML~\cite{haftmann10codegen}. The memory model has its own checkers,
+with classes and symmetry (Section~\ref{sec:math}). For the other studies one generic theory,
+\texttt{Sweep} (about 290 lines), proves three checkers once, for any step function: an invariant, and
+separation as pairs of runs for one observer or for runs that differ only in a secret. Each states as a
+theorem that acceptance implies the property on every reachable state or pair. A study then gives its
+state type, its step function and its property in Isabelle (40 to 200 lines, Table~\ref{tab:isa}), and
+each of its theorems follows in one line.
+
+The list is read as integers, one or two per line, sorted by the search. The checker stores them in an
+array and finds a successor by binary search. Its soundness needs no proof that the list is sorted: a
+successor counts as found only if the array holds it at the place where the search ends, so an unsorted
+list can only be rejected. The integers are produced by an encoding that is not proven either; the
+checker decodes each one with a function written in Isabelle, and a successor counts as listed only if
+decoding its key gives it back. The checker can be split into parts that run in parallel, each taking
+every $n$-th state and reading the whole list. As a test of the setup, we gave the checker each accepted
+certificate with one state removed. It rejected every one.
 
 % ---------------------------------------------------------------------------
 \section{The Mathematics}
@@ -713,10 +744,11 @@ symmetry are three uses of it.
 \paragraph{Where our results stand.}
 In the memory model, every result obtained with symmetry was also obtained without it, and the standard
 forms stand for exactly as many states as the full search found (Table~\ref{tab:perf}). Results for values
-of any size are confirmed by the proven checker both ways. Those for fixed sizes, such as 2-bit values,
-are confirmed by the Rust checker, which is not proven. For the VMID allocator, the symmetry of VMs and
-CPUs is \emph{not} proven, as that model has no Isabelle version. But for isolation in the current code it is no
-longer needed: the full search and check without symmetry confirm the result (Appendix~\ref{sec:vmid}).
+of any size are confirmed by the proven checker both ways. The larger cases with fixed sizes, such as
+2-bit values, are confirmed only by the Rust checker. For the VMID allocator, the standard form is part of
+the Isabelle model: the checker computes it for every successor, but that it stands for a group of
+equivalent states is argued, not proven. For isolation in the current code this is not needed: the full
+search and the Rust check without symmetry confirm the result (Appendix~\ref{sec:vmid}).
 
 % ---------------------------------------------------------------------------
 \section{Case Studies}
@@ -729,20 +761,21 @@ size. Each has an appendix with the model, the variants and the attacks.
 \begin{table}[t]
   \centering
   \caption{The case studies. Lines: the model in Rust, without comments and blank lines. States: the
-  largest search of the study that ended (pairs for separation).}
+  largest search of the study that ended (pairs for separation). Checker: the proven results are confirmed
+  by the checker generated from Isabelle (Table~\ref{tab:isa}).}
   \label{tab:cases}
   \small\setlength{\tabcolsep}{3.5pt}
   \begin{tabular}{>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.7cm}rrl>{\raggedright\arraybackslash}p{2.5cm}}
     \toprule
     Study & Input & Lines & States & Search & Checker \\
     \midrule
-    \ref{sec:pages}~~Memory pages & model of a VM manager & 104 & 305.7 million & GPU, CPU & Isabelle and Rust \\\addlinespace[2pt]
-    \ref{sec:irq}~~Virtual interrupts & rules found in seL4's code & 204 & 1.3 million & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:design}~~Control plane & specification of qed8s & 933 & 6.6 million & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:vmid}~~VMID allocator & Linux \texttt{vmid.c}, 195 lines of C, and its callers & 590 & 664.4 million\textsuperscript{a} & GPU, CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:dynvm}~~VMs at runtime & model of seL4 with a VM manager & 321 & 11.0 million & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:proxy}~~Proxy for messages & model of a planned component & 193 & 101{,}331 & CPU & Rust \\\addlinespace[2pt]
-    \ref{sec:sriov}~~SR-IOV functions & design of qed8s pod I/O & 265 & 24.9 million & CPU & Rust \\
+    \ref{sec:pages}~~Memory pages & model of a VM manager & 104 & 305.7 million & GPU, CPU & Isabelle \\\addlinespace[2pt]
+    \ref{sec:irq}~~Virtual interrupts & rules found in seL4's code & 204 & 1.3 million & CPU & Isabelle \\\addlinespace[2pt]
+    \ref{sec:design}~~Control plane & specification of qed8s & 933 & 6.6 million & CPU & Isabelle \\\addlinespace[2pt]
+    \ref{sec:vmid}~~VMID allocator & Linux \texttt{vmid.c}, 195 lines of C, and its callers & 590 & 664.4 million\textsuperscript{a} & GPU, CPU & Isabelle \\\addlinespace[2pt]
+    \ref{sec:dynvm}~~VMs at runtime & model of seL4 with a VM manager & 321 & 11.0 million & CPU & Isabelle \\\addlinespace[2pt]
+    \ref{sec:proxy}~~Proxy for messages & model of a planned component & 193 & 101{,}331 & CPU & Isabelle \\\addlinespace[2pt]
+    \ref{sec:sriov}~~SR-IOV functions & design of qed8s pod I/O & 265 & 24.9 million & CPU & Isabelle \\
     \bottomrule
     \multicolumn{6}{l}{\footnotesize \textsuperscript{a} on the GPU only; the largest one also checked has 311.7 million.}
   \end{tabular}
@@ -893,7 +926,7 @@ the GPU only: the CPU search and the check would need about 190\,GB of memory.
 \item \textbf{More threads help the check}, by a factor of 8 to 15 on 20 threads for the large cases of
   the memory model, but only 3 to 5 for the VMID allocator, where one thread first builds the lookup table.
 \item \textbf{The proven checker is the slowest}, 10 to 160 times slower than the Rust checker on one
-  thread. It looks states up in a balanced tree instead of a bit array or a sorted array, and works on
+  thread. For the memory model it looks states up in a balanced tree instead of a bit array or a sorted array, and works on
   lists instead of packed words.
 \item \textbf{The size of a state matters.} The H100 finds 1.5 billion states per second in the memory
   model. In the VMID model, whose states are 206 bits wide, it finds 147 million, and 31 million when each
@@ -912,9 +945,36 @@ work disappears and which remains. Nobody writes or repairs an invariant; after 
 search runs again. What remains is the model, the property, and for values of any size one edge theorem
 per command, whose proofs in the memory model are one line each. All theories of the memory model,
 including the proofs of the four checkers (invariants and separation, each with and without symmetry), have
-1{,}213 lines; symmetry accounts for about half of them. For comparison, the direct Isabelle proof of the
+1{,}213 lines; symmetry accounts for about half of them. For the six other studies, the generic theory
+\texttt{Sweep} is written once, and each study's model was written again in Isabelle in 100 to 470 lines
+(Table~\ref{tab:isa}); the step functions were compared with the Rust ones on hundreds of thousands of
+states before the first check. For comparison, the direct Isabelle proof of the
 control plane has about 1{,}600 lines and five invariants written by hand, and in return covers any
 number of objects.
+
+\begin{table}[t]
+  \centering
+  \caption{The proven checker for the studies other than the memory model. Lines: the model in
+  Isabelle, without comments and blank lines; the generic theory \texttt{Sweep} adds 288 and the list of
+  checks 68. Checks: proven cases, one per observer for separation. States: the largest list (pairs for
+  separation). Time: all checks added up, each split into 3 parts on one machine of 16 threads, with the
+  start of Poly/ML. Every list was accepted, and rejected with one state removed.}
+  \label{tab:isa}
+  \small\setlength{\tabcolsep}{5pt}
+  \begin{tabular}{lrrrr}
+    \toprule
+    Study & Lines & Checks & States & Time (s) \\
+    \midrule
+    \ref{sec:irq}~~Virtual interrupts, timer, DMA & 184 & 10 & 259{,}605 & 76 \\
+    \ref{sec:design}~~Control plane & 472 & 11 & 336{,}433 & 94 \\
+    \ref{sec:vmid}~~VMID allocator & 201 & 1 & 25{,}982{,}307 & 1{,}628\textsuperscript{a} \\
+    \ref{sec:dynvm}~~VMs at runtime & 153 & 10 & 574{,}128 & 295 \\
+    \ref{sec:proxy}~~Proxy for messages & 106 & 7 & 101{,}331 & 27 \\
+    \ref{sec:sriov}~~SR-IOV functions & 137 & 11 & 1{,}374{,}866 & 179 \\
+    \bottomrule
+    \multicolumn{5}{l}{\footnotesize \textsuperscript{a} in 6 parts on 8 cores with 64\,GB, each part holding the whole list in about 9\,GB.} \\
+  \end{tabular}
+\end{table}
 
 % ---------------------------------------------------------------------------
 \section{Scope and Limitations}
@@ -935,7 +995,8 @@ It does not apply, or not yet, to
   a checker proven for it;
 \item \textbf{unbounded structure}, such as any number of pods, CPUs or VMs: classes make only the
   \emph{values} unbounded, and a cutoff theorem~\cite{namjoshi07cutoff} is open;
-\item \textbf{values that are parsed or used in arithmetic} (Section~\ref{sec:values});
+\item \textbf{values that are parsed or used in arithmetic} (Sections~\ref{sec:values}
+  and~\ref{sec:arith});
 \item \textbf{weak memory}: code that relies on the ordering of relaxed atomics needs the memory model in
   the state machine, which multiplies the states;
 \item \textbf{timing}: our models see time only as the order of events.
@@ -948,14 +1009,45 @@ bypasses the relay; it accepts everything the relay passes on. If the relay is u
 policy is needed, as in Section~\ref{sec:separation}. This check is new: it is tested on small models
 with known answers, and its rule is argued, not proven in Isabelle.
 
+\subsection{Values used in arithmetic}
+\label{sec:arith}
+
+Classes work when the code only copies values or compares them. They do not work, in general, when it
+computes with them. Take $z = (x + y - 1) \mathbin{\mathrm{div}} 10$ with the classes Zero and Nonzero:
+for $x = 3$ and $y = 4$ the result is 0, for $x = 30$ and $y = 4$ it is 3. The same classes of the
+inputs give different classes of the result, so the edge theorem (E2) for this step is false, and no
+proof is produced. The method does not give a wrong answer here; it gives none.
+
+Finer classes for each value do not help. It is not that the first addition would have to know about
+the division: the classes are chosen once for the whole model, and every command must keep them exact.
+The division only distinguishes whether its input is below 10, so the classes would have to distinguish
+whether $x + y < 11$. That is a relation between two values, which classes of single values cannot
+express. Ranges do not suffice either: if $x$ and $y$ lie between 1 and 9, their sum can be on either side
+of 10.
+
+Three ways remain. The values can be kept exact and small, as the 2-bit indexes of the VMID study; the
+result then holds only for that size. Relations such as $x + y < 11$ can become part of the state, added
+when a harmless counterexample shows which one is missing; this is predicate abstraction with
+refinement~\cite{clarke00cegar}, and it needs a solver that would then be trusted, unless its answers are
+checked as well. Or the arithmetic is proven directly. qedsweeper does neither of the last two today.
+
+qed8s needs such arithmetic, for example when CPUs and memory are reserved and released on a node, or
+when the number of instances is held within a limit. The work can be split as for the control plane: a
+search with small exact numbers shows races, such as two reservations that both pass the check before
+either is recorded, and which rules are needed; a proof then covers any size. For placement and instance
+counts such a proof exists: the Isabelle proof of the control plane has invariants for node load and
+instance counts~\cite{qed8s}. A sweep of reservations has not been done yet. Handling
+numbers that are only added, subtracted and compared with a limit automatically would remove the manual
+part, and is left for later.
+
 \subsection{Limits of the present results}
 
 \begin{itemize}
-\item \textbf{Only the memory model uses the proven checker.} The other studies use the Rust checker,
-  which tests the same conditions but is not proven. In the memory model, the proven checker is used for
-  values of any size, not for the larger cases with fixed-size values.
-\item \textbf{Symmetry is proven for the memory model only.} For the VMID allocator, isolation in the
-  current code was also checked without symmetry; the other properties and variants rely on it.
+\item \textbf{Each model exists twice}, in Rust for the search and in Isabelle for the checker. The two
+  are written by hand; a difference can only make the checker reject, but both must be reviewed against
+  the component. In the memory model, the larger cases with fixed-size values are checked only in Rust.
+\item \textbf{Symmetry is proven for the memory model only.} For the VMID allocator the reductions are
+  part of the Isabelle model and argued; isolation in the current code was also checked without them.
 \item \textbf{The proven checker runs outside Isabelle}, so the code generator and Poly/ML are trusted.
   Importing the result as a theorem is possible but slower.
 \item \textbf{Models are written by hand.} That they match the real component is reviewed, not proven:
@@ -1009,9 +1101,9 @@ which is the inductive invariant that people otherwise write by hand, and a smal
 by state that nothing is missing and nothing is bad. One theorem per command extends the result to values
 of any size, and pairs of runs extend it to separation. On seven case studies it proved the versions with all
 rules and refuted broken ones with concrete attacks, in a design, in models of a separation platform, and
-in a model of Linux kernel code. Next come a generic Isabelle theorem, so that every study can use a
-proven checker and a proven symmetry; a faster proven checker, on several threads, now that the search is no
-longer the slow part; and a cutoff theorem for the sizes.
+in a model of Linux kernel code; every proven result is confirmed by a checker proven in Isabelle. Next
+come a proven symmetry for every study, a faster proven checker now that the search is no longer the slow
+part, and a cutoff theorem for the sizes.
 
 % ---------------------------------------------------------------------------
 \begin{thebibliography}{99}\small
@@ -1109,7 +1201,7 @@ the same cases on a larger machine.
 \paragraph{GPU search.}
 Table~\ref{tab:gpu} compares the GPU and the CPU on the invariant ``no page mapped twice'' and on
 separation, with values of one or two bits. Every GPU result is identical to the CPU result, and every
-proven one is confirmed by the Rust checker.
+proven one is confirmed by the Rust checker; those for values of any size also by the proven checker.
 
 \begin{table}[t]
   \centering
@@ -1237,7 +1329,8 @@ hypothesis is removed.
 \end{table}
 
 With all four rules, separation is proven over 1{,}298{,}025 pairs for all observers in 6.7\,s
-(CPU sweep, Rust checker, timer values 1 and 2). Removing any single rule yields an attack of one to
+(CPU sweep, Rust checker, timer values 1 and 2); the checker generated from Isabelle accepts the same
+pairs in 67\,s. Removing any single rule yields an attack of one to
 six steps.
 
 \begin{figure}[t]
@@ -1509,7 +1602,7 @@ broke, at which step, and with which VMID the guest ran.
 
 \begin{table}[t]
   \centering
-  \caption{The Linux VMID allocator. Proven results are certified by the Rust checker; refuted
+  \caption{The Linux VMID allocator. Proven results are certified by the checker generated from Isabelle; refuted
   results give the kinds and the number of breaking steps, each kind with a shortest trace.}
   \label{tab:vmid}
   \small\setlength{\tabcolsep}{4pt}

@@ -5,38 +5,43 @@ from svgkit import S, K  # noqa: E402
 
 
 # 1. Overview: who is trusted
-s = S(940, 520, 'qedsweeper: overview',
-      'In Isabelle: the model, the edge theorems and the soundness theorem; the code generator produces the checker. '
-      'Outside: the untrusted sweep on GPU or CPU produces a certificate, a list of class states. The checker accepts or '
-      'rejects it. A bad state found is replayed with real values; if it does not replay, the classes are split.')
-s.text(30, 34, 'Isabelle/HOL (proven once, for any size of values)', 14, '#0f3d20', 'start', bold=True)
-s.box(30, 48, 200, 86, 'proven', 'Model', ['step function, written', 'once for any values'])
-s.box(250, 48, 200, 86, 'proven', 'Edge theorems', ['one per command: classes', 'match every real step'])
-s.box(470, 48, 210, 86, 'proven', 'Soundness theorem', ['accepted list => property', 'holds in every real state'])
-s.box(700, 48, 210, 86, 'trusted', 'Code generator', ['Isabelle -> Standard ML,', 'compiled by Poly/ML'])
-s.arrow([(230, 91), (248, 91)])
-s.arrow([(450, 91), (468, 91)])
-s.arrow([(680, 91), (698, 91)])
-s.text(30, 186, 'Untrusted: may only make the checker reject', 14, '#2f323a', 'start', bold=True)
-s.box(30, 200, 250, 110, 'untrusted', 'Sweep (GPU or CPU)', ['every reachable class state,', 'one kernel per command,', 'seen states end a branch'])
-s.box(300, 200, 190, 110, 'untrusted', 'Reductions', ['symmetry of pods/slots,', 'value classes,', 'value patterns'])
-s.box(510, 200, 190, 110, 'data', 'Certificate', ['list of class states', '(or pairs of runs)'])
-s.box(720, 200, 190, 110, 'proven', 'Checker', ['generated from Isabelle:', 'start in list, closed', 'under steps, no bad state'])
-s.arrow([(280, 255), (298, 255)])
-s.arrow([(490, 255), (508, 255)])
-s.arrow([(700, 255), (718, 255)])
-s.arrow([(805, 134), (805, 198)])
-s.box(720, 360, 190, 62, 'proven', 'Proven', ['for every value'])
-s.arrow([(815, 310), (815, 358)], label='accepts', lx=862, ly=340)
-s.box(300, 360, 190, 62, 'bad', 'Refuted', ['real attack, replayed'])
-s.box(510, 360, 190, 62, 'untrusted', 'Undecided', ['classes too coarse'])
-s.arrow([(155, 310), (155, 391), (298, 391)], label='bad state found', lx=200, ly=380)
-s.arrow([(605, 360), (605, 336), (390, 336), (390, 312)], dash=True, label='split the classes, sweep again', lx=500, ly=330)
-s.text(155, 410, 'replays with real values: Refuted', 12, '#3a3e47', 'middle', italic=True)
-s.text(155, 426, 'does not replay: Undecided', 12, '#3a3e47', 'middle', italic=True)
-s.legend(470, [('proven', 'proven in Isabelle', 170), ('trusted', 'trusted, not proven', 170),
+s = S(940, 560, 'qedsweeper: overview',
+      'In Isabelle: the model, a specification reviewed by people, then the edge and symmetry theorems and the soundness theorem; the code generator produces '
+      'the checker. Search path: the untrusted search on GPU or CPU, with a copy of the model and the reductions, '
+      'produces a certificate, a list of states. Check path: the proven checker, with the proven reductions, accepts '
+      'or rejects it. A bad state found is replayed with real values; if it does not replay, the classes are split.')
+s.text(30, 34, 'Isabelle/HOL (written once, for values of any size)', 14, '#0f3d20', 'start', bold=True)
+s.box(30, 48, 168, 86, 'trusted', 'Model', ['step function and', 'property: reviewed'])
+s.box(214, 48, 160, 86, 'proven', 'Edge theorems', ['one per command:', 'classes are exact'])
+s.box(390, 48, 160, 86, 'proven', 'Symmetry theorem', ['renaming pods and', 'slots changes nothing'])
+s.box(566, 48, 160, 86, 'proven', 'Soundness theorem', ['accepted list =>', 'property holds'])
+s.box(742, 48, 168, 86, 'trusted', 'Code generator', ['Isabelle -> Standard ML,', 'compiled by Poly/ML'])
+s.arrow([(198, 91), (212, 91)])
+s.arrow([(374, 91), (388, 91)])
+s.arrow([(550, 91), (564, 91)])
+s.arrow([(726, 91), (740, 91)])
+s.text(100, 196, 'Search path (untrusted: an error can only make the checker reject)', 14, '#2f323a', 'start', bold=True)
+s.text(860, 196, 'Check path (proven)', 14, '#0f3d20', 'end', bold=True)
+s.box(30, 210, 300, 120, 'untrusted', 'Search (GPU or CPU)', ['the model, written again in Rust and CUDA;',
+      'every reachable state, level by level;', 'reductions: classes, patterns, symmetry'])
+s.box(370, 210, 170, 120, 'data', 'Certificate', ['list of reduced states', '(or pairs of runs)'])
+s.box(580, 210, 330, 120, 'proven', 'Checker', ['generated from Isabelle, uses the', 'proven reductions: start in list,',
+      'closed under steps, no bad state'])
+s.arrow([(70, 134), (70, 208)], label='same model', lx=116, ly=170)
+s.arrow([(884, 134), (884, 208)])
+s.arrow([(330, 270), (368, 270)])
+s.arrow([(540, 270), (578, 270)])
+s.box(720, 390, 190, 62, 'proven', 'Proven', ['for every value'])
+s.arrow([(815, 330), (815, 388)], label='accepts', lx=862, ly=364)
+s.box(300, 390, 190, 62, 'bad', 'Refuted', ['real attack, replayed'])
+s.box(510, 390, 190, 62, 'untrusted', 'Undecided', ['classes too coarse'])
+s.arrow([(155, 330), (155, 421), (298, 421)], label='bad state found', lx=205, ly=410)
+s.arrow([(605, 390), (605, 360), (250, 360), (250, 332)], dash=True, label='split the classes, search again', lx=430, ly=354)
+s.text(155, 440, 'replays with real values: Refuted', 12, '#3a3e47', 'middle', italic=True)
+s.text(155, 456, 'does not replay: Undecided', 12, '#3a3e47', 'middle', italic=True)
+s.legend(500, [('proven', 'proven in Isabelle', 170), ('trusted', 'trusted, not proven', 170),
                ('untrusted', 'untrusted', 110), ('data', 'data', 80), ('bad', 'attack found', 120)])
-s.text(30, 504, 'Trusted base: the Isabelle kernel, its code generator, Poly/ML, and about 20 lines of glue that pass settings and the list.',
+s.text(30, 544, 'Trusted base: the model, reviewed by people; the Isabelle kernel, its code generator and Poly/ML; about 20 lines of glue.',
        12, '#5b606b', 'start')
 s.save('overview')
 

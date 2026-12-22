@@ -3,3 +3,13 @@ session PageClasses = HOL +
   sessions "HOL-Library"
   theories PageClasses PairClasses SymClasses
   export_files (in "generated") "*:**.ML"
+
+session Models_Base in "models/base" = HOL +
+  options [document = false]
+  sessions "HOL-Library"
+  theories "HOL-Library.IArray" "HOL-Library.Product_Lexorder" "HOL-Library.Code_Target_Numeral"
+
+session Models in "models" = Models_Base +
+  options [document = false]
+  theories Checks
+  export_files (in "generated_models") "*:**.ML"

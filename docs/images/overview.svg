@@ -1,78 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 520" width="940" height="520" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 560" width="940" height="560" role="img" aria-labelledby="t d" font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif">
 <title id="t">qedsweeper: overview</title>
-<desc id="d">In Isabelle: the model, the edge theorems and the soundness theorem; the code generator produces the checker. Outside: the untrusted sweep on GPU or CPU produces a certificate, a list of class states. The checker accepts or rejects it. A bad state found is replayed with real values; if it does not replay, the classes are split.</desc>
+<desc id="d">In Isabelle: the model, a specification reviewed by people, then the edge and symmetry theorems and the soundness theorem; the code generator produces the checker. Search path: the untrusted search on GPU or CPU, with a copy of the model and the reductions, produces a certificate, a list of states. Check path: the proven checker, with the proven reductions, accepts or rejects it. A bad state found is replayed with real values; if it does not replay, the classes are split.</desc>
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a3e47"/></marker></defs>
-<rect x="0.5" y="0.5" width="939" height="519" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
-<text x="30" y="34" font-size="14" fill="#0f3d20" text-anchor="start" font-weight="600">Isabelle/HOL (proven once, for any size of values)</text>
-<rect x="30" y="48" width="200" height="86" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
-<text x="130.0" y="78.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Model</text>
-<text x="130.0" y="97.0" font-size="13" fill="#0f3d20" text-anchor="middle">step function, written</text>
-<text x="130.0" y="116.0" font-size="13" fill="#0f3d20" text-anchor="middle">once for any values</text>
-<rect x="250" y="48" width="200" height="86" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
-<text x="350.0" y="78.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Edge theorems</text>
-<text x="350.0" y="97.0" font-size="13" fill="#0f3d20" text-anchor="middle">one per command: classes</text>
-<text x="350.0" y="116.0" font-size="13" fill="#0f3d20" text-anchor="middle">match every real step</text>
-<rect x="470" y="48" width="210" height="86" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
-<text x="575.0" y="78.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Soundness theorem</text>
-<text x="575.0" y="97.0" font-size="13" fill="#0f3d20" text-anchor="middle">accepted list =&gt; property</text>
-<text x="575.0" y="116.0" font-size="13" fill="#0f3d20" text-anchor="middle">holds in every real state</text>
-<rect x="700" y="48" width="210" height="86" rx="8" fill="#fdeccb" stroke="#b9770e" stroke-width="1.8"/>
-<text x="805.0" y="78.0" font-size="15" fill="#573703" text-anchor="middle" font-weight="600">Code generator</text>
-<text x="805.0" y="97.0" font-size="13" fill="#573703" text-anchor="middle">Isabelle -&gt; Standard ML,</text>
-<text x="805.0" y="116.0" font-size="13" fill="#573703" text-anchor="middle">compiled by Poly/ML</text>
-<path d="M230 91 L248 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<path d="M450 91 L468 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<path d="M680 91 L698 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<text x="30" y="186" font-size="14" fill="#2f323a" text-anchor="start" font-weight="600">Untrusted: may only make the checker reject</text>
-<rect x="30" y="200" width="250" height="110" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
-<text x="155.0" y="233.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Sweep (GPU or CPU)</text>
-<text x="155.0" y="252.0" font-size="13" fill="#2f323a" text-anchor="middle">every reachable class state,</text>
-<text x="155.0" y="271.0" font-size="13" fill="#2f323a" text-anchor="middle">one kernel per command,</text>
-<text x="155.0" y="290.0" font-size="13" fill="#2f323a" text-anchor="middle">seen states end a branch</text>
-<rect x="300" y="200" width="190" height="110" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
-<text x="395.0" y="233.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Reductions</text>
-<text x="395.0" y="252.0" font-size="13" fill="#2f323a" text-anchor="middle">symmetry of pods/slots,</text>
-<text x="395.0" y="271.0" font-size="13" fill="#2f323a" text-anchor="middle">value classes,</text>
-<text x="395.0" y="290.0" font-size="13" fill="#2f323a" text-anchor="middle">value patterns</text>
-<rect x="510" y="200" width="190" height="110" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
-<text x="605.0" y="242.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">Certificate</text>
-<text x="605.0" y="261.0" font-size="13" fill="#17345c" text-anchor="middle">list of class states</text>
-<text x="605.0" y="280.0" font-size="13" fill="#17345c" text-anchor="middle">(or pairs of runs)</text>
-<rect x="720" y="200" width="190" height="110" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
-<text x="815.0" y="233.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Checker</text>
-<text x="815.0" y="252.0" font-size="13" fill="#0f3d20" text-anchor="middle">generated from Isabelle:</text>
-<text x="815.0" y="271.0" font-size="13" fill="#0f3d20" text-anchor="middle">start in list, closed</text>
-<text x="815.0" y="290.0" font-size="13" fill="#0f3d20" text-anchor="middle">under steps, no bad state</text>
-<path d="M280 255 L298 255" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<path d="M490 255 L508 255" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<path d="M700 255 L718 255" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<path d="M805 134 L805 198" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<rect x="720" y="360" width="190" height="62" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
-<text x="815.0" y="387.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Proven</text>
-<text x="815.0" y="406.0" font-size="13" fill="#0f3d20" text-anchor="middle">for every value</text>
-<path d="M815 310 L815 358" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<text x="862" y="340" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">accepts</text>
-<rect x="300" y="360" width="190" height="62" rx="8" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.8"/>
-<text x="395.0" y="387.0" font-size="15" fill="#5c1a0c" text-anchor="middle" font-weight="600">Refuted</text>
-<text x="395.0" y="406.0" font-size="13" fill="#5c1a0c" text-anchor="middle">real attack, replayed</text>
-<rect x="510" y="360" width="190" height="62" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
-<text x="605.0" y="387.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Undecided</text>
-<text x="605.0" y="406.0" font-size="13" fill="#2f323a" text-anchor="middle">classes too coarse</text>
-<path d="M155 310 L155 391 L298 391" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
-<text x="200" y="380" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">bad state found</text>
-<path d="M605 360 L605 336 L390 336 L390 312" fill="none" stroke="#3a3e47" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
-<text x="500" y="330" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">split the classes, sweep again</text>
-<text x="155" y="410" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">replays with real values: Refuted</text>
-<text x="155" y="426" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">does not replay: Undecided</text>
-<rect x="30" y="470" width="22" height="14" rx="3" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.5"/>
-<text x="60" y="482" font-size="13" fill="#3a3e47" text-anchor="start">proven in Isabelle</text>
-<rect x="200" y="470" width="22" height="14" rx="3" fill="#fdeccb" stroke="#b9770e" stroke-width="1.5"/>
-<text x="230" y="482" font-size="13" fill="#3a3e47" text-anchor="start">trusted, not proven</text>
-<rect x="370" y="470" width="22" height="14" rx="3" fill="#ececef" stroke="#7b7f8a" stroke-width="1.5"/>
-<text x="400" y="482" font-size="13" fill="#3a3e47" text-anchor="start">untrusted</text>
-<rect x="480" y="470" width="22" height="14" rx="3" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.5"/>
-<text x="510" y="482" font-size="13" fill="#3a3e47" text-anchor="start">data</text>
-<rect x="560" y="470" width="22" height="14" rx="3" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.5"/>
-<text x="590" y="482" font-size="13" fill="#3a3e47" text-anchor="start">attack found</text>
-<text x="30" y="504" font-size="12" fill="#5b606b" text-anchor="start">Trusted base: the Isabelle kernel, its code generator, Poly/ML, and about 20 lines of glue that pass settings and the list.</text>
+<rect x="0.5" y="0.5" width="939" height="559" rx="12" fill="#ffffff" stroke="#d9dbe0"/>
+<text x="30" y="34" font-size="14" fill="#0f3d20" text-anchor="start" font-weight="600">Isabelle/HOL (written once, for values of any size)</text>
+<rect x="30" y="48" width="168" height="86" rx="8" fill="#fdeccb" stroke="#b9770e" stroke-width="1.8"/>
+<text x="114.0" y="78.0" font-size="15" fill="#573703" text-anchor="middle" font-weight="600">Model</text>
+<text x="114.0" y="97.0" font-size="13" fill="#573703" text-anchor="middle">step function and</text>
+<text x="114.0" y="116.0" font-size="13" fill="#573703" text-anchor="middle">property: reviewed</text>
+<rect x="214" y="48" width="160" height="86" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="294.0" y="78.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Edge theorems</text>
+<text x="294.0" y="97.0" font-size="13" fill="#0f3d20" text-anchor="middle">one per command:</text>
+<text x="294.0" y="116.0" font-size="13" fill="#0f3d20" text-anchor="middle">classes are exact</text>
+<rect x="390" y="48" width="160" height="86" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="470.0" y="78.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Symmetry theorem</text>
+<text x="470.0" y="97.0" font-size="13" fill="#0f3d20" text-anchor="middle">renaming pods and</text>
+<text x="470.0" y="116.0" font-size="13" fill="#0f3d20" text-anchor="middle">slots changes nothing</text>
+<rect x="566" y="48" width="160" height="86" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="646.0" y="78.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Soundness theorem</text>
+<text x="646.0" y="97.0" font-size="13" fill="#0f3d20" text-anchor="middle">accepted list =&gt;</text>
+<text x="646.0" y="116.0" font-size="13" fill="#0f3d20" text-anchor="middle">property holds</text>
+<rect x="742" y="48" width="168" height="86" rx="8" fill="#fdeccb" stroke="#b9770e" stroke-width="1.8"/>
+<text x="826.0" y="78.0" font-size="15" fill="#573703" text-anchor="middle" font-weight="600">Code generator</text>
+<text x="826.0" y="97.0" font-size="13" fill="#573703" text-anchor="middle">Isabelle -&gt; Standard ML,</text>
+<text x="826.0" y="116.0" font-size="13" fill="#573703" text-anchor="middle">compiled by Poly/ML</text>
+<path d="M198 91 L212 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M374 91 L388 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M550 91 L564 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M726 91 L740 91" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="100" y="196" font-size="14" fill="#2f323a" text-anchor="start" font-weight="600">Search path (untrusted: an error can only make the checker reject)</text>
+<text x="860" y="196" font-size="14" fill="#0f3d20" text-anchor="end" font-weight="600">Check path (proven)</text>
+<rect x="30" y="210" width="300" height="120" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="180.0" y="248.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Search (GPU or CPU)</text>
+<text x="180.0" y="267.0" font-size="13" fill="#2f323a" text-anchor="middle">the model, written again in Rust and CUDA;</text>
+<text x="180.0" y="286.0" font-size="13" fill="#2f323a" text-anchor="middle">every reachable state, level by level;</text>
+<text x="180.0" y="305.0" font-size="13" fill="#2f323a" text-anchor="middle">reductions: classes, patterns, symmetry</text>
+<rect x="370" y="210" width="170" height="120" rx="8" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.8"/>
+<text x="455.0" y="257.0" font-size="15" fill="#17345c" text-anchor="middle" font-weight="600">Certificate</text>
+<text x="455.0" y="276.0" font-size="13" fill="#17345c" text-anchor="middle">list of reduced states</text>
+<text x="455.0" y="295.0" font-size="13" fill="#17345c" text-anchor="middle">(or pairs of runs)</text>
+<rect x="580" y="210" width="330" height="120" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="745.0" y="248.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Checker</text>
+<text x="745.0" y="267.0" font-size="13" fill="#0f3d20" text-anchor="middle">generated from Isabelle, uses the</text>
+<text x="745.0" y="286.0" font-size="13" fill="#0f3d20" text-anchor="middle">proven reductions: start in list,</text>
+<text x="745.0" y="305.0" font-size="13" fill="#0f3d20" text-anchor="middle">closed under steps, no bad state</text>
+<path d="M70 134 L70 208" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="116" y="170" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">same model</text>
+<path d="M884 134 L884 208" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M330 270 L368 270" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<path d="M540 270 L578 270" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<rect x="720" y="390" width="190" height="62" rx="8" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.8"/>
+<text x="815.0" y="417.0" font-size="15" fill="#0f3d20" text-anchor="middle" font-weight="600">Proven</text>
+<text x="815.0" y="436.0" font-size="13" fill="#0f3d20" text-anchor="middle">for every value</text>
+<path d="M815 330 L815 388" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="862" y="364" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">accepts</text>
+<rect x="300" y="390" width="190" height="62" rx="8" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.8"/>
+<text x="395.0" y="417.0" font-size="15" fill="#5c1a0c" text-anchor="middle" font-weight="600">Refuted</text>
+<text x="395.0" y="436.0" font-size="13" fill="#5c1a0c" text-anchor="middle">real attack, replayed</text>
+<rect x="510" y="390" width="190" height="62" rx="8" fill="#ececef" stroke="#7b7f8a" stroke-width="1.8"/>
+<text x="605.0" y="417.0" font-size="15" fill="#2f323a" text-anchor="middle" font-weight="600">Undecided</text>
+<text x="605.0" y="436.0" font-size="13" fill="#2f323a" text-anchor="middle">classes too coarse</text>
+<path d="M155 330 L155 421 L298 421" fill="none" stroke="#3a3e47" stroke-width="2" marker-end="url(#a)"/>
+<text x="205" y="410" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">bad state found</text>
+<path d="M605 390 L605 360 L250 360 L250 332" fill="none" stroke="#3a3e47" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#a)"/>
+<text x="430" y="354" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">split the classes, search again</text>
+<text x="155" y="440" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">replays with real values: Refuted</text>
+<text x="155" y="456" font-size="12" fill="#3a3e47" text-anchor="middle" font-style="italic">does not replay: Undecided</text>
+<rect x="30" y="500" width="22" height="14" rx="3" fill="#d3f0dc" stroke="#1f7a3f" stroke-width="1.5"/>
+<text x="60" y="512" font-size="13" fill="#3a3e47" text-anchor="start">proven in Isabelle</text>
+<rect x="200" y="500" width="22" height="14" rx="3" fill="#fdeccb" stroke="#b9770e" stroke-width="1.5"/>
+<text x="230" y="512" font-size="13" fill="#3a3e47" text-anchor="start">trusted, not proven</text>
+<rect x="370" y="500" width="22" height="14" rx="3" fill="#ececef" stroke="#7b7f8a" stroke-width="1.5"/>
+<text x="400" y="512" font-size="13" fill="#3a3e47" text-anchor="start">untrusted</text>
+<rect x="480" y="500" width="22" height="14" rx="3" fill="#e3edfb" stroke="#3b6fb5" stroke-width="1.5"/>
+<text x="510" y="512" font-size="13" fill="#3a3e47" text-anchor="start">data</text>
+<rect x="560" y="500" width="22" height="14" rx="3" fill="#fbe3df" stroke="#a33a1f" stroke-width="1.5"/>
+<text x="590" y="512" font-size="13" fill="#3a3e47" text-anchor="start">attack found</text>
+<text x="30" y="544" font-size="12" fill="#5b606b" text-anchor="start">Trusted base: the model, reviewed by people; the Isabelle kernel, its code generator and Poly/ML; about 20 lines of glue.</text>
 </svg>
