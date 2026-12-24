@@ -8,7 +8,8 @@
 //!
 //! Memory is a set of physical frames. A frame is free or allocated to a slot (seL4: retyped
 //! from the untyped memory the VM manager holds for it), and holds a content: 0 (zeroed), 1 or
-//! 2 (values an owner wrote) or 3 (garbage N wrote through the crypto component). A pod has a
+//! 2 (values an owner wrote, which stand for any value: isabelle/models/DynVm.thy) or 3
+//! (garbage N wrote through the crypto component). A pod has a
 //! base frame, a virtio page shared with N, and may ask for one more frame (grow) and give it
 //! back (shrink). What each domain observes comes from its mappings: a pod sees the frames it
 //! maps and whether its last growth request failed; N sees the frames it maps, but of a virtio
@@ -26,8 +27,22 @@
 //! retype gives fresh objects, revoke removes the mappings derived from a capability. Each
 //! condition the VM manager or the kernel must meet is a switch; turning it off must give an
 //! attack. Interrupts are in the interrupt model (`irq.rs`), not here.
+//!
+//! With `n_per_group`, each owner forms a security group with a node VM of its own (N for X's
+//! group, NY for Y's): the pod's virtio page goes to the N of its owner's group, and each N may
+//! influence and be influenced by its own group only. Then nothing a pod sends reaches the other
+//! group through a node VM, and padding is not needed.
 
 use crate::{Domains, Model};
+
+/// Exchanges the values 1 and 2 and keeps the others (the second run of the secrecy checks).
+pub fn swap12(x: u8) -> u8 {
+    match x {
+        1 => 2,
+        2 => 1,
+        x => x,
+    }
+}
 
 pub const NSLOT: usize = 2;
 pub const NFRAME: usize = 6;
@@ -55,8 +70,10 @@ pub struct St {
     pub grow: [Option<u8>; NSLOT],
     /// The pod's mapping of its growth frame (differs from `grow` only without revoke).
     pub map_grow: [Option<u8>; NSLOT],
-    /// N's mapping for each slot.
+    /// N's mapping for each slot (with `n_per_group`: the N of X's group).
     pub n_map: [Option<u8>; NSLOT],
+    /// With `n_per_group`: the mappings of the N of Y's group; otherwise always None.
+    pub n_map_y: [Option<u8>; NSLOT],
     pub grow_fail: [bool; NSLOT],
 }
 
@@ -71,21 +88,25 @@ pub enum Cmd {
     Shrink(u8),
     /// Owner o writes a value (1 or 2) to one of its frames.
     Write(u8, Area, u8),
-    /// N writes a value (1 or 2) to the frame it maps for slot s.
-    NWrite(u8, u8),
+    /// The N of group g (always 0 with one shared N) writes a value to the frame it maps for
+    /// slot s.
+    NWrite(u8, u8, u8),
     /// A pod takes a frame from untyped memory itself, through a capability it should not
     /// hold (only in the variant that breaks rule 8 (b) of qed8s `SPEC.md` 8.3).
     Grab(u8),
-    /// N forwards a message: copies what is in its frame for slot a into its frame for slot b.
-    /// This is the relay the policy allows (owner to N to the other owner).
-    NCopy(u8, u8),
+    /// The N of group g forwards a message: copies what is in its frame for slot a into its
+    /// frame for slot b. With one shared N this is the relay from one owner to the other.
+    NCopy(u8, u8, u8),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Dom {
     X,
     Y,
+    /// The shared node VM, or with `n_per_group` the node VM of X's group.
     N,
+    /// With `n_per_group`: the node VM of Y's group.
+    NY,
     C,
 }
 
@@ -95,7 +116,8 @@ pub enum View {
     Pod(Option<(u8, Option<u8>, u8, bool)>),
     /// N: which owner runs in each slot (it serves their virtio queues) and what it sees in the
     /// frame it maps for each slot.
-    Node([Option<u8>; NSLOT], [Option<u8>; NSLOT]),
+    /// A frame is (true, 0) when N sees only that a message is there, else (false, content).
+    Node([Option<u8>; NSLOT], [Option<(bool, u8)>; NSLOT]),
     Ctl([Option<u8>; NSLOT]),
 }
 
@@ -120,6 +142,8 @@ pub struct DynVm {
     /// Pods hold only the capabilities of their interface (qed8s `SPEC.md` 8.3, rule 8 (b));
     /// otherwise a pod holds a capability to the untyped memory of the whole node.
     pub interface_caps_only: bool,
+    /// A node VM per security group (here: per owner) instead of one shared N.
+    pub n_per_group: bool,
 }
 
 impl DynVm {
@@ -133,6 +157,36 @@ impl DynVm {
             crypto: true,
             pad: true,
             interface_caps_only: true,
+            n_per_group: false,
+        }
+    }
+
+    /// One node VM per group, without padding.
+    pub fn per_group() -> Self {
+        DynVm { n_per_group: true, pad: false, ..Self::correct() }
+    }
+
+    fn groups(&self) -> u8 {
+        if self.n_per_group {
+            2
+        } else {
+            1
+        }
+    }
+
+    fn nmap<'a>(st: &'a St, g: u8) -> &'a [Option<u8>; NSLOT] {
+        if g == 0 {
+            &st.n_map
+        } else {
+            &st.n_map_y
+        }
+    }
+
+    fn nmap_mut<'a>(st: &'a mut St, g: u8) -> &'a mut [Option<u8>; NSLOT] {
+        if g == 0 {
+            &mut st.n_map
+        } else {
+            &mut st.n_map_y
         }
     }
 
@@ -151,8 +205,12 @@ impl DynVm {
             if self.region_per_slot && !(inside(s.base[k]) && inside(s.virtio[k]) && inside(s.map_grow[k])) {
                 return false;
             }
-            if s.n_map[k].is_some() && (s.owner[k].is_none() || s.n_map[k] != s.virtio[k]) {
-                return false;
+            for g in 0..self.groups() {
+                let m = Self::nmap(s, g)[k];
+                let right_group = !self.n_per_group || s.owner[k] == Some(g);
+                if m.is_some() && (s.owner[k].is_none() || !right_group || m != s.virtio[k]) {
+                    return false;
+                }
             }
             for f in [s.base[k], s.virtio[k], s.map_grow[k]].into_iter().flatten() {
                 if used[f as usize] {
@@ -167,7 +225,7 @@ impl DynVm {
     /// For the secrecy check: the second run gives Y's writes the other value.
     pub fn vary_y(c: &Cmd) -> Cmd {
         match *c {
-            Cmd::Write(1, a, v) => Cmd::Write(1, a, 3 - v),
+            Cmd::Write(1, a, v) => Cmd::Write(1, a, swap12(v)),
             c => c,
         }
     }
@@ -225,6 +283,7 @@ impl Model for DynVm {
             grow: [None; NSLOT],
             map_grow: [None; NSLOT],
             n_map: [None; NSLOT],
+            n_map_y: [None; NSLOT],
             grow_fail: [false; NSLOT],
         }]
     }
@@ -236,10 +295,13 @@ impl Model for DynVm {
                 v.push(Cmd::Create(s, o));
             }
             v.push(Cmd::Destroy(s));
-            for x in 1..=2 {
-                v.push(Cmd::NWrite(s, x));
+            // Any value but 3: 0, 1 and 2 stand for all (isabelle/models/DynVm.thy, sep_any_sound).
+            for g in 0..self.groups() {
+                for x in 0..=2 {
+                    v.push(Cmd::NWrite(g, s, x));
+                }
+                v.push(Cmd::NCopy(g, s, 1 - s));
             }
-            v.push(Cmd::NCopy(s, 1 - s));
         }
         for o in 0..2 {
             v.push(Cmd::Grow(o));
@@ -248,7 +310,7 @@ impl Model for DynVm {
                 v.push(Cmd::Grab(o));
             }
             for a in [Area::Base, Area::Grow, Area::Virtio] {
-                for x in 1..=2 {
+                for x in 0..=2 {
                     v.push(Cmd::Write(o, a, x));
                 }
             }
@@ -272,7 +334,8 @@ impl Model for DynVm {
                 s.grow[k] = None;
                 s.map_grow[k] = None;
                 s.grow_fail[k] = false;
-                s.n_map[k] = Some(if self.n_gets_virtio_only { v } else { b });
+                let g = if self.n_per_group { o } else { 0 };
+                Self::nmap_mut(&mut s, g)[k] = Some(if self.n_gets_virtio_only { v } else { b });
             }
             Cmd::Destroy(k) => {
                 let k = k as usize;
@@ -288,6 +351,7 @@ impl Model for DynVm {
                 s.grow_fail[k] = false;
                 if self.revoke_n_on_destroy {
                     s.n_map[k] = None;
+                    s.n_map_y[k] = None;
                 }
             }
             Cmd::Grow(o) => {
@@ -340,13 +404,13 @@ impl Model for DynVm {
                 }?;
                 s.content[f as usize] = x;
             }
-            Cmd::NWrite(k, x) => {
-                let f = s.n_map[k as usize]?;
+            Cmd::NWrite(g, k, x) => {
+                let f = Self::nmap(&s, g)[k as usize]?;
                 s.content[f as usize] = self.n_value(&s, f, x);
             }
-            Cmd::NCopy(a, b) => {
-                let from = s.n_map[a as usize]?;
-                let to = s.n_map[b as usize]?;
+            Cmd::NCopy(g, a, b) => {
+                let from = Self::nmap(&s, g)[a as usize]?;
+                let to = Self::nmap(&s, g)[b as usize]?;
                 let x = s.content[from as usize];
                 s.content[to as usize] = self.n_value(&s, to, x);
             }
@@ -360,7 +424,11 @@ impl Domains for DynVm {
     type View = View;
 
     fn domains(&self) -> Vec<Dom> {
-        vec![Dom::X, Dom::Y, Dom::N, Dom::C]
+        if self.n_per_group {
+            vec![Dom::X, Dom::Y, Dom::N, Dom::NY, Dom::C]
+        } else {
+            vec![Dom::X, Dom::Y, Dom::N, Dom::C]
+        }
     }
 
     fn actor(&self, c: &Cmd) -> Dom {
@@ -373,7 +441,13 @@ impl Domains for DynVm {
                     Dom::Y
                 }
             }
-            Cmd::NWrite(..) | Cmd::NCopy(..) => Dom::N,
+            Cmd::NWrite(g, ..) | Cmd::NCopy(g, ..) => {
+                if g == 0 {
+                    Dom::N
+                } else {
+                    Dom::NY
+                }
+            }
         }
     }
 
@@ -386,20 +460,19 @@ impl Domains for DynVm {
                     (content(s.base[k]).unwrap(), content(s.map_grow[k]), content(s.virtio[k]).unwrap(), s.grow_fail[k])
                 }))
             }
-            Dom::N => {
+            Dom::N | Dom::NY => {
+                let nm = Self::nmap(s, if d == Dom::N { 0 } else { 1 });
                 let mut v = [None; NSLOT];
                 for k in 0..NSLOT {
-                    v[k] = s.n_map[k].map(|f| {
+                    v[k] = nm[k].map(|f| {
                         let x = s.content[f as usize];
                         let is_virtio = s.virtio.contains(&Some(f));
                         // Through the crypto component N sees only that a message is there;
                         // with padding there always is one.
-                        if self.crypto && is_virtio && self.pad {
-                            1
-                        } else if self.crypto && is_virtio && (x == 1 || x == 2) {
-                            1
+                        if self.crypto && is_virtio && (self.pad || (x != 0 && x != 3)) {
+                            (true, 0)
                         } else {
-                            x
+                            (false, x)
                         }
                     });
                 }
@@ -410,6 +483,16 @@ impl Domains for DynVm {
     }
 
     fn may_flow(&self, from: Dom, to: Dom) -> bool {
-        from == to || from == Dom::C || (from == Dom::N && matches!(to, Dom::X | Dom::Y))
+        if self.n_per_group {
+            // Two groups, {X, N} and {Y, NY}: free flow inside a group, C reaches everyone.
+            let grp = |d: Dom| match d {
+                Dom::X | Dom::N => 0,
+                Dom::Y | Dom::NY => 1,
+                Dom::C => 2,
+            };
+            from == Dom::C || grp(from) == grp(to)
+        } else {
+            from == to || from == Dom::C || (from == Dom::N && matches!(to, Dom::X | Dom::Y))
+        }
     }
 }

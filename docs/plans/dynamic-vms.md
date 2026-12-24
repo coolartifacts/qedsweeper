@@ -125,6 +125,38 @@ Questions for seL4 proof experts (X4): do functional correctness and integrity, 
 1 and 3 for a system whose capability distribution changes at runtime, and is 5 best stated as an
 invariant over the abstract specification's capability derivation tree?
 
+## A node VM per security group, without padding
+
+For devices without SR-IOV. Each security group has its own node VM. A pod's virtio page is mapped
+only to the node VM of its owner's group, and unmapped when the pod is destroyed. Policy: free flow
+inside a group, C reaches everyone, nothing else. Switch `n_per_group` in `src/models/dynvm.rs`
+(`DynVm::per_group()`), two owners in two groups, observers X, N, NY and C.
+
+| Version | Separation | Secrecy | Structure (P2) |
+|---|---|---|---|
+| N per group, no padding | Proven | Proven | Proven |
+| N keeps its mapping after destroy | Refuted: Y's pod in slot 0 is destroyed, X's pod gets slot 0, Y's node VM writes into X's virtio page | | |
+| No encryption | Proven | Refuted: the group's own node VM reads its pods' data (P5) | |
+
+So condition 6 above becomes: pod I/O to a node VM is encrypted (P5), and padded only if the node VM
+is shared by several groups. Condition 4 (N loses the virtio page on destroy) is what keeps the
+groups apart. Still open: below the node VMs, the device must be split by the hardware or by a proven
+multiplexer, and the groups share its bandwidth (a timing channel, excluded by L0). The cost is one
+node VM per group on each node.
+
+## Any number of slots and owners
+
+The correct designs are proven for any number of slots, owners and groups, from a one-slot model
+checked by the proven checker (theorem `slot_local`, `isabelle/models/many/SlotLocal.thy`):
+
+| Design | Theorems | One-slot lists |
+|---|---|---|
+| Shared node VM, with padding | `DynVmMany.sep_many_sound`, `struct_many` | 801 (owner), 189 (N), 108 (C) states |
+| Node VM per group, no padding | `DynVmGroupMany.sep_group_sound`, `struct_group` | 567 (group), 108 (C) states |
+
+The broken variants are already refuted with two slots and are not generalized. The big models are
+written by hand from the two-slot model; written values are 0 to 2 there.
+
 ## The proxy: pseudonyms instead of padding alone (`src/models/proxy.rs`)
 
 Run with `./target/release/qedsweeper --only proxy`: all 7 cases gave the expected result, and the

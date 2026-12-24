@@ -11,5 +11,17 @@ session Models_Base in "models/base" = HOL +
 
 session Models in "models" = Models_Base +
   options [document = false]
-  theories Checks
+  theories Checks Reduce DmaMany
   export_files (in "generated_models") "*:**.ML"
+
+session Vmid_Proof1 in "models/vmid1" = Models +
+  options [document = false]
+  theories VmidSim
+
+session Vmid_Proof2 in "models/vmid2" = Vmid_Proof1 +
+  options [document = false]
+  theories VmidReduce
+
+session Many in "models/many" = Models +
+  options [document = false]
+  theories SlotLocal DynVmMany DynVmGroupMany

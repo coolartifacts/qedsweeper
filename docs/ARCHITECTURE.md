@@ -47,6 +47,7 @@ Classes used so far:
 |---|---|---|
 | Zero / Nonzero | page contents of any size, for "free pages hold 0" | `PageClasses.thy` |
 | Pattern of equal values | pairs of runs with values of any size, for separation | `PairClasses.thy` |
+| Constants, one value followed, all others | data that is only copied and compared with constants (DMA, timers, frames of VMs, SR-IOV, messages): the values 0, 1, 2 (and a constant such as 3) stand for all, for invariants and separation | `models/AnyValue.thy` (`inv_any`, `sep_any`), used by `Dma`, `Irq`, `DynVm`, `SrIov`, `Proxy` |
 | Standard form under renaming of pods and slots | states that differ only by names | `canon` in `src/packed.rs` |
 
 ## 4. Components
@@ -111,7 +112,7 @@ qedsweeper is meant as one tool per layer in the qed8s proof layers. The classes
 
 ## 10. Limits and open points
 
-- **Sizes are fixed per run.** Pods, slots and pages are fixed; only the values are unbounded. A cutoff theorem ("this size is enough") is open.
+- **Sizes are fixed per run** for most models: pods, slots and pages are fixed; only the values are unbounded. DMA and VMs at runtime are proven for any number of pods and slots, by dropping parts (`Cutoff.thy`) and by a one-slot model (`many/SlotLocal.thy`); each needs a simulation proof by hand. A general cutoff theorem is open.
 - **Symmetry is proven for the memory model only.** The VMID model still relies on it, except for isolation in the current code, which was also searched and checked in full (311.7 million states).
 - **The certificate check runs outside Isabelle.** The checker is proven, but the result is not yet a theorem inside an Isabelle session; that needs either the code generator in the trusted base (as now) or importing the result.
 - **What a pod sees is still defined in the model.** In qed8s it must come from the basis of the layer below.

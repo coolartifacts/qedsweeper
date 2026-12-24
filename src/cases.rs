@@ -494,6 +494,54 @@ pub fn all() -> Vec<Case> {
             expected: Kind::Refuted,
             run: |l| check_secret(&DV { crypto: false, ..DV::correct() }, DV::vary_y, vec![DD::X, DD::N, DD::C], l),
         },
+        // ---- A node VM per security group, without padding ----
+        Case {
+            name: "dynamic VMs, N per group, no padding, separation",
+            layer: "seL4 + VM manager",
+            property: "no group affects the other",
+            expected: Kind::Proven,
+            run: |l| check_separation(&DV::per_group(), l),
+        },
+        Case {
+            name: "dynamic VMs, N per group, no padding, secrecy",
+            layer: "seL4 + VM manager",
+            property: "nobody sees Y's data",
+            expected: Kind::Proven,
+            run: |l| check_secret(&DV::per_group(), DV::vary_y, vec![DD::X, DD::N, DD::NY, DD::C], l),
+        },
+        Case {
+            name: "dynamic VMs, N per group, structure",
+            layer: "seL4 + VM manager",
+            property: "P2: own frames only, each N only its group's virtio",
+            expected: Kind::Proven,
+            run: |l| {
+                let m = DV::per_group();
+                check_invariant(&m, |s| m.structure(s), l)
+            },
+        },
+        Case {
+            name: "dynamic VMs, N per group, N keeps its mapping, separation",
+            layer: "seL4 + VM manager",
+            property: "no group affects the other",
+            expected: Kind::Refuted,
+            run: |l| check_separation(&DV { revoke_n_on_destroy: false, ..DV::per_group() }, l),
+        },
+        // Crypto is not needed to separate the groups (each N stays in its group); it is still
+        // needed so that the N of a group does not read its own pods' data (P5).
+        Case {
+            name: "dynamic VMs, N per group, without crypto, separation",
+            layer: "seL4 + VM manager",
+            property: "no group affects the other",
+            expected: Kind::Proven,
+            run: |l| check_separation(&DV { crypto: false, ..DV::per_group() }, l),
+        },
+        Case {
+            name: "dynamic VMs, N per group, without crypto, secrecy",
+            layer: "seL4 + VM manager",
+            property: "nobody sees Y's data",
+            expected: Kind::Refuted,
+            run: |l| check_secret(&DV { crypto: false, ..DV::per_group() }, DV::vary_y, vec![DD::X, DD::N, DD::NY, DD::C], l),
+        },
         // ---- The proxy on pod I/O: pseudonyms (docs/plans/dynamic-vms.md) ----
         Case {
             name: "proxy, fixed pseudonyms, senders",

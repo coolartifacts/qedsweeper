@@ -84,7 +84,7 @@ What it means for qed8s:
 - "Only interrupts of the running VM" is needed for device interrupts. seL4 today takes them at any time; its confidentiality theorem avoids the question by allowing no such interrupts. The rule therefore needs a kernel change or a configuration that masks a VM's device interrupts outside its turn.
 - Pods send their I/O through D, so B can cause device interrupts. Without the rule, B -> D -> A would be a channel even though D itself is allowed to be untrusted.
 
-Limits: timer values 1 and 2 only (values of any size: next step, as for the pages), CPU checker only (not yet GPU or Isabelle), timing only as "interrupted during my turn", one core, the VMM runs within its VM's turn.
+Limits: timer values of any size (the values 1 and 2 stand for all nonzero values: `sep_any_sound` in `isabelle/models/Irq.thy`), CPU search only (not yet GPU), timing only as "interrupted during my turn", one core, the VMM runs within its VM's turn.
 
 ## Pod life cycle (qed8s O1, O3, O5, O6, P6; 18 December 2026)
 
@@ -352,7 +352,23 @@ cargo run --release -- [--max-states N] [--threads N] [--verbose]
 
 ## Not yet done
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 10. In short: sizes are fixed per run (no cutoff theorem), symmetry is tested but not proven, the certificate check runs as generated code outside Isabelle, and what a pod sees is still defined in the model instead of coming from the layer below.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 10. In short: sizes are fixed per run, except for DMA and VMs at runtime, which are proven for any number of pods and slots (below), symmetry is tested but not proven, the certificate check runs as generated code outside Isabelle, and what a pod sees is still defined in the model instead of coming from the layer below.
+
+## Any number of pods and slots
+
+Two arguments, both proven in Isabelle, carry a checked small model to any number of parts. The checker still runs only on the small model.
+
+- **Dropping parts** (`isabelle/models/Cutoff.thy`, locale `cutoff`, theorem `run_proj`): if the parts a property does not mention can be dropped, and a step of a dropped part leaves the kept parts unchanged, a big run seen through the kept parts is a run of the small model. `DmaMany.sep_many_sound`: DMA separation for any number of pods, from the two lists of the one-pod model.
+- **One slot and its surroundings** (`isabelle/models/many/SlotLocal.thy`, theorem `slot_local`): if every big step, seen from any slot, is either no change or a step of a one-slot model, whenever every slot is in a reachable state of that model, then every slot of every reachable big state is. Used for VMs at runtime, where the node VM copies between slots and dropping fails.
+
+| Theory | Result | One-slot lists (proven checker) |
+|---|---|---|
+| `many/DynVmMany.thy` | shared node VM, padding: separation (`sep_many_sound`) and P2 (`struct_many`), any number of slots and owners | `dynvm-slot/owner` 801, `/n` 189, `/c` 108 states |
+| `many/DynVmGroupMany.thy` | a node VM per security group, no padding: separation (`sep_group_sound`) and P2 (`struct_group`), any number of slots, owners and groups | `dynvm-gslot/group` 567, `/c` 108 states |
+
+Build: the `Many` session in `isabelle/ROOT`. Check the one-slot lists: `isacheck --only dynvm-slot` and `--only dynvm-gslot`. Rust tests in `src/models/dynvm_slot.rs` show that the one-slot model finds the padding leak, and the leak when a group's node VM may copy from another group's slot.
+
+Limits: the big models are hand-written generalizations of the two-slot model, reviewed, not derived; written values are 0 to 2 there; only the correct designs are generalized; the simulation proofs are by hand (about 900 lines each).
 
 ## Assumptions
 
@@ -363,7 +379,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), section 10. In short: sizes ar
 | # | Assumption | Must become |
 |---|---|---|
 | 1 | The models are faithful miniatures (2 pods, 2 slots, 4 pages, values 0 and 1); the functions are not the real code | A theorem that the real component refines the model (layer of the component) |
-| 2 | Small numbers suffice | A cutoff theorem, using symmetry between pods (proven once for the method) |
+| 2 | Small numbers suffice | Done for DMA (`Cutoff.thy`, `DmaMany.thy`) and for VMs at runtime (`many/`, one-slot method); open for the other models |
 | 3 | Memory starts as zeros | A theorem of the boot step |
 | 4 | Commands are deterministic (lowest free page) | Not needed if commands may have several results; otherwise a theorem about the component |
 | 5 | What a domain can observe is defined by hand | A theorem of the layer below: the domain's behaviour depends only on its projection (rule 4) |

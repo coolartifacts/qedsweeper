@@ -142,7 +142,7 @@ impl Sriov {
     /// For the secrecy check: the second run gives X's writes the other value.
     pub fn vary_x(c: &Cmd) -> Cmd {
         match *c {
-            Cmd::Write(0, x) => Cmd::Write(0, 3 - x),
+            Cmd::Write(0, x) => Cmd::Write(0, crate::models::dynvm::swap12(x)),
             c => c,
         }
     }
@@ -203,7 +203,8 @@ impl Model for Sriov {
             v.push(Cmd::PfAttach(n));
         }
         for o in 0..2 {
-            for x in 1..=2 {
+            // Any value but 3: 0, 1 and 2 stand for all (isabelle/models/SrIov.thy, sep_any_sound).
+            for x in 0..=2 {
                 v.push(Cmd::Write(o, x));
             }
             v.push(Cmd::Store(o));

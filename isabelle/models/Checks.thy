@@ -2,7 +2,7 @@
    What an accepted check means is the soundness theorem of its model (e.g. Timer.sep_sound). *)
 
 theory Checks
-  imports Timer Dma Irq Lifecycle Joining PodGroups DynVm Proxy SrIov Vmid
+  imports Timer Dma Irq Lifecycle Joining PodGroups DynVm DynVmSlot DynVmGroupSlot Proxy SrIov Vmid
 begin
 
 type_synonym check1 = "nat \<Rightarrow> nat \<Rightarrow> integer list \<Rightarrow> bool"
@@ -22,6 +22,11 @@ definition checks1 :: "(String.literal \<times> check1) list" where
     (STR ''groups/spec'', PodGroups.inv PodGroups.spec),
     (STR ''groups/with_add'', PodGroups.inv PodGroups.with_add),
     (STR ''dynvm/structure'', DynVm.inv DynVm.correct),
+    (STR ''dynvm-slot/owner'', DynVmSlot.linv 0),
+    (STR ''dynvm-slot/n'', DynVmSlot.linv 1),
+    (STR ''dynvm-slot/c'', DynVmSlot.linv 2),
+    (STR ''dynvm-gslot/group'', DynVmGroupSlot.ginv 0),
+    (STR ''dynvm-gslot/c'', DynVmGroupSlot.ginv 2),
     (STR ''sriov/structure'', SrIov.inv SrIov.correct),
     (STR ''vmid/fixed'', Vmid.inv Vmid.fixed_r)]"
 

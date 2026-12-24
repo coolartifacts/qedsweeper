@@ -4,7 +4,7 @@
 
 use qedsweeper::isa::{hex, write_keys, Digits};
 use std::io::{BufRead, BufWriter, Write};
-use qedsweeper::models::{dma, dynvm, groups, irq, joining, lifecycle, proxy, sriov, vmid, vtimer};
+use qedsweeper::models::{dma, dynvm, dynvm_slot, groups, irq, joining, lifecycle, proxy, sriov, vmid, vtimer};
 use qedsweeper::Model;
 use qedsweeper::pair::{Pair, Secrets};
 use qedsweeper::{Domains, Limits};
@@ -69,6 +69,11 @@ fn jobs() -> Vec<Job> {
         sep(&mut j, "dynvm", DV::correct());
         sep(&mut j, "dynvm-norevoke", DV { revoke_on_shrink: false, ..DV::correct() });
         sec(&mut j, "dynvm/secret", DV::correct(), DV::vary_y, vec![DD::X, DD::N, DD::C]);
+        inv(&mut j, "dynvm-slot/owner", dynvm_slot::Slot { obs: 0, group: false });
+        inv(&mut j, "dynvm-slot/n", dynvm_slot::Slot { obs: 1, group: false });
+        inv(&mut j, "dynvm-slot/c", dynvm_slot::Slot { obs: 2, group: false });
+        inv(&mut j, "dynvm-gslot/group", dynvm_slot::Slot { obs: 0, group: true });
+        inv(&mut j, "dynvm-gslot/c", dynvm_slot::Slot { obs: 2, group: true });
     }
     {
         use proxy::{Dom as PD, Proxy as PX, Senders};

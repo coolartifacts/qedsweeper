@@ -78,7 +78,8 @@ impl Model for Dma {
     }
     fn commands(&self) -> Vec<Cmd> {
         let mut out = Vec::new();
-        for v in 0..=1 {
+        // Contents 0, 1 and 2 stand for all (isabelle/models/Dma.thy, sep_any_sound).
+        for v in 0..=2 {
             out.push(Cmd::PodWrite(v));
             out.push(Cmd::DriverWrite(v));
         }

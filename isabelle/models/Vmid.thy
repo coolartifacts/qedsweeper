@@ -3,7 +3,8 @@
    indexes 1..3. Each atomic access is one step. Generations are labels, renamed in order of
    appearance after every step; variables that are no longer read are reset (dead); with sym,
    the state is the smallest of its 12 copies with VMs 1..3 and the CPUs renamed. These
-   reductions are part of this model; that they lose nothing is argued, not proven here. *)
+   reductions are part of this model; that they lose nothing is proven in vmid2/VmidReduce.thy
+   (vmid_real_sound). *)
 
 theory Vmid
   imports Sweep

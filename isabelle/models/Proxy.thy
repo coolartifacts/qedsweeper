@@ -2,10 +2,12 @@
    sees them and restored after it. Three owners X, Y, Z with one pod each, N, and the trusted
    proxy P. At each tick P takes the messages from all outboxes and hands them to N as one
    batch; N delivers or drops each. Assumed, not modelled: encryption hides the content, all
-   messages have the same size, N cannot guess a pseudonym. *)
+   messages have the same size, N cannot guess a pseudonym. Message contents of any size: for the
+   fixed rate, the checker runs with the contents 1 and 2 (and 0 for a dummy, AnyValue.thy), and
+   sep_any_sound holds for all nonzero contents. *)
 
 theory Proxy
-  imports Sweep
+  imports AnyValue
 begin
 
 definition NOWN :: nat where "NOWN = 3"
@@ -26,17 +28,19 @@ record rules =
 definition fixed_pseudonyms :: rules where
   "fixed_pseudonyms = \<lparr>fresh = False, shuffle = True, fixed_rate = False, nvalues = 1\<rparr>"
 definition fresh_pseudonyms :: rules where "fresh_pseudonyms = fixed_pseudonyms\<lparr>fresh := True\<rparr>"
-definition fixed_rate_r :: rules where "fixed_rate_r = fresh_pseudonyms\<lparr>fixed_rate := True\<rparr>"
+definition fixed_rate_r :: rules where "fixed_rate_r = fresh_pseudonyms\<lparr>fixed_rate := True, nvalues := 2\<rparr>"
 
 datatype cmd = Send nat nat | Read nat | Tick "nat list" | Deliver nat | Drop nat
 datatype party = X | Y | Z | N | P
 datatype view_t = VPod "nat option" "nat option" | VNode "nat option option list" | VProxy
 
-definition tick :: "rules \<Rightarrow> state \<Rightarrow> nat list \<Rightarrow> state" where
-  "tick r s order = fst (foldl (\<lambda>(t, n) o'. case outbox t ! o' of
+definition tick1 :: "rules \<Rightarrow> state \<times> nat \<Rightarrow> nat \<Rightarrow> state \<times> nat" where
+  "tick1 r = (\<lambda>(t, n) o'. case outbox t ! o' of
         Some v \<Rightarrow> (t\<lparr>outbox := (outbox t)[o' := None], batch := (batch t)[n := Some (o', v)]\<rparr>, n + 1)
-      | None \<Rightarrow> if fixed_rate r then (t\<lparr>batch := (batch t)[n := Some (o', 0)]\<rparr>, n + 1) else (t, n))
-     (s\<lparr>batch := replicate NOWN None\<rparr>, 0) order)"
+      | None \<Rightarrow> if fixed_rate r then (t\<lparr>batch := (batch t)[n := Some (o', 0)]\<rparr>, n + 1) else (t, n))"
+
+definition tick :: "rules \<Rightarrow> state \<Rightarrow> nat list \<Rightarrow> state" where
+  "tick r s order = fst (foldl (tick1 r) (s\<lparr>batch := replicate NOWN None\<rparr>, 0) order)"
 
 fun step :: "rules \<Rightarrow> state \<Rightarrow> cmd \<Rightarrow> state option" where
   "step r s (Send o' v) = (if outbox s ! o' \<noteq> None then None else Some (s\<lparr>outbox := (outbox s)[o' := Some v]\<rparr>))"
@@ -112,13 +116,17 @@ definition dec :: "integer \<Rightarrow> state" where
 
 section \<open>Checks\<close>
 
+text \<open>What the step needs of a state, whatever its contents; the checker tests it in every state.\<close>
+definition wf :: "state \<Rightarrow> bool" where
+  "wf s \<longleftrightarrow> length (outbox s) = NOWN \<and> length (inbox s) = NOWN \<and> length (batch s) = NOWN"
+
 definition sep :: "rules \<Rightarrow> party \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> (integer \<times> integer) list \<Rightarrow> bool" where
-  "sep r = sep_check init (cmds r) (step r) flows actor (view r) dec enc"
+  "sep r = sepw_check init (cmds r) (step r) flows actor (view r) wf dec enc"
 
 theorem sep_sound:
   "0 < n \<Longrightarrow> \<forall>i < n. sep r u n i ks \<Longrightarrow> set cs \<subseteq> set (cmds r) \<Longrightarrow>
    view r u (run init (step r) cs) = view r u (run init (step r) (purge flows actor u cs))"
-  unfolding sep_def by (rule sep_check_sound)
+  unfolding sep_def by (rule sepw_check_sound)
 
 definition sec :: "rules \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> (integer \<times> integer) list \<Rightarrow> bool" where
   "sec r = sec_check init (cmds r) (step r) vary_x (view r) [Y, Z, N] dec enc"
@@ -134,5 +142,160 @@ definition senders :: "rules \<Rightarrow> nat \<Rightarrow> nat \<Rightarrow> (
 theorem senders_sound:
   "0 < n \<Longrightarrow> \<forall>i < n. senders r n i ks \<Longrightarrow> x \<in> reach (init, init) (scmds r) (sstep2 r) \<Longrightarrow> senders_ok r x"
   unfolding senders_def by (rule inv_check_sound)
+
+
+section \<open>Values of any size\<close>
+
+definition K :: "nat set" where "K = {0}"
+
+interpretation lab: labels K 1 2 by standard (auto simp: K_def)
+
+definition ren :: "nat \<Rightarrow> nat \<Rightarrow> nat" where "ren a = cls K 1 2 a"
+
+lemma ren_0 [simp]: "ren a 0 = 0" and ren_eq0 [simp]: "ren a x = 0 \<longleftrightarrow> x = 0"
+  and ren_gt0 [simp]: "0 < ren a x \<longleftrightarrow> 0 < x"
+  and ren_nz: "x \<noteq> 0 \<Longrightarrow> ren a x \<in> {1, 2}"
+  by (auto simp: ren_def cls_def K_def)
+
+lemma ren_sep: "(\<forall>a. ren a x = ren a y) \<Longrightarrow> x = y"
+  unfolding ren_def by (rule lab.h_sep)
+
+lemma ren_sep_opt: "(\<forall>a. map_option (ren a) p = map_option (ren a) q) \<Longrightarrow> p = q"
+  by (erule sep_opt) (erule ren_sep)
+
+definition rs :: "nat \<Rightarrow> state \<Rightarrow> state" where
+  "rs a s = \<lparr>outbox = map (map_option (ren a)) (outbox s), inbox = map (map_option (ren a)) (inbox s),
+     batch = map (map_option (apsnd (ren a))) (batch s)\<rparr>"
+
+fun rc :: "nat \<Rightarrow> cmd \<Rightarrow> cmd" where
+  "rc a (Send o' v) = Send o' (ren a v)"
+| "rc a c = c"
+
+text \<open>The commands of the real model: those of the checker, with any nonzero content sent.\<close>
+definition real :: "rules \<Rightarrow> cmd \<Rightarrow> bool" where
+  "real r c \<longleftrightarrow> c \<in> set (cmds r) \<or> (\<exists>o' v. c = Send o' v \<and> o' < NOWN \<and> v \<noteq> 0)"
+
+lemma rs_simps [simp]: "outbox (rs a s) = map (map_option (ren a)) (outbox s)"
+  "inbox (rs a s) = map (map_option (ren a)) (inbox s)" "batch (rs a s) = map (map_option (apsnd (ren a))) (batch s)"
+  by (simp_all add: rs_def)
+
+lemma wf_rs [simp]: "wf (rs a s) = wf s"
+  by (simp add: wf_def)
+
+lemma tick1_rs:
+  assumes "o' < length (outbox t)"
+  shows "tick1 r (rs a t, n) o' = apfst (rs a) (tick1 r (t, n) o')"
+  using assms by (cases "outbox t ! o'") (auto simp: tick1_def rs_def map_update)
+
+lemma tick1_len: "length (outbox (fst (tick1 r (t, n) o'))) = length (outbox t)"
+  by (cases "outbox t ! o'") (auto simp: tick1_def)
+
+lemma fold_rs: "set os \<subseteq> {..<length (outbox t)} \<Longrightarrow>
+    foldl (tick1 r) (rs a t, n) os = apfst (rs a) (foldl (tick1 r) (t, n) os)"
+proof (induction os arbitrary: t n)
+  case Nil then show ?case by simp
+next
+  case (Cons o' os)
+  obtain t' n' where p: "tick1 r (t, n) o' = (t', n')" by (cases "tick1 r (t, n) o'")
+  have l: "length (outbox t') = length (outbox t)" using tick1_len[of r t n o'] p by simp
+  have "tick1 r (rs a t, n) o' = (rs a t', n')" using tick1_rs[of o' t r a n] Cons.prems p by simp
+  then show ?case using Cons.IH[of t' n'] Cons.prems p l by simp
+qed
+
+lemma tick_rs: "wf s \<Longrightarrow> set order \<subseteq> {..<NOWN} \<Longrightarrow> tick r (rs a s) order = rs a (tick r s order)"
+proof -
+  assume w: "wf s" and o: "set order \<subseteq> {..<NOWN}"
+  have e: "(rs a s)\<lparr>batch := replicate NOWN None\<rparr> = rs a (s\<lparr>batch := replicate NOWN None\<rparr>)"
+    by (simp add: rs_def)
+  have l: "set order \<subseteq> {..<length (outbox (s\<lparr>batch := replicate NOWN None\<rparr>))}" using w o by (simp add: wf_def)
+  show ?thesis unfolding tick_def e fold_rs[OF l] by (simp add: apfst_def map_prod_def split_beta)
+qed
+
+lemma orders_lt: "order \<in> set orders \<Longrightarrow> set order \<subseteq> {..<NOWN}"
+  by (auto simp: orders_def NOWN_def)
+
+lemma edge:
+  assumes w: "wf s" and c: "real r c"
+  shows "step r (rs a s) (rc a c) = map_option (rs a) (step r s c)"
+proof (cases c)
+  case (Send o' v)
+  have "o' < NOWN" using c Send by (auto simp: real_def cmds_def NOWN_def)
+  then have "o' < length (outbox s)" using w by (simp add: wf_def)
+  then show ?thesis using Send by (auto simp: rs_def map_update)
+next
+  case (Read o')
+  have "o' < NOWN" using c Read by (auto simp: real_def cmds_def NOWN_def)
+  then have "o' < length (inbox s)" using w by (simp add: wf_def)
+  then show ?thesis using Read by (auto simp: rs_def map_update)
+next
+  case (Tick order)
+  have "order \<in> set orders" using c Tick by (auto simp: real_def cmds_def dest: in_set_takeD split: if_splits)
+  then show ?thesis using Tick tick_rs[OF w orders_lt] by simp
+next
+  case (Deliver i)
+  have "i < NOWN" using c Deliver by (auto simp: real_def cmds_def NOWN_def)
+  then have "i < length (batch s)" using w by (simp add: wf_def)
+  then show ?thesis using Deliver by (cases "batch s ! i") (auto simp: rs_def map_update Let_def)
+next
+  case (Drop i)
+  have "i < NOWN" using c Drop by (auto simp: real_def cmds_def NOWN_def)
+  then have "i < length (batch s)" using w by (simp add: wf_def)
+  then show ?thesis using Drop by (auto simp: rs_def map_update)
+qed
+
+lemma send_in:
+  assumes "o' < NOWN" "1 \<le> w" "w \<le> nvalues r"
+  shows "Send o' w \<in> set (cmds r)"
+proof -
+  let ?f = "\<lambda>o'. map (Send o') [1..<nvalues r + 1] @ [Read o', Deliver o', Drop o']"
+  have "w \<in> set [1..<nvalues r + 1]" using assms by (simp only: set_upt) auto
+  then have "Send o' w \<in> set (?f o')" by (simp only: set_append set_map) (rule UnI1, rule imageI)
+  moreover have "o' \<in> set [0..<NOWN]" using assms by simp
+  ultimately have "Send o' w \<in> set (concat (map ?f [0..<NOWN]))" by auto
+  then show ?thesis by (simp add: cmds_def)
+qed
+
+lemma rc_cover: "nvalues r = 2 \<Longrightarrow> real r c \<Longrightarrow> rc a c \<in> set (cmds r)"
+proof -
+  assume nv: "nvalues r = 2" and c: "real r c"
+  show ?thesis
+  proof (cases c)
+    case (Send o' v)
+    then have "o' < NOWN" "v \<noteq> 0" using c nv by (auto simp: real_def cmds_def NOWN_def)
+    then show ?thesis using Send nv ren_nz[of v a] send_in[of o' "ren a v" r] by auto
+  qed (use c in \<open>auto simp: real_def\<close>)
+qed
+
+lemma actor_rc [simp]: "actor (rc a c) = actor c"
+  by (cases c) simp_all
+
+fun rview :: "(nat \<Rightarrow> nat) \<Rightarrow> view_t \<Rightarrow> view_t" where
+  "rview f (VPod x y) = VPod (map_option f x) (map_option f y)"
+| "rview f v = v"
+
+lemma view_rs: "wf s \<Longrightarrow> view r u (rs a s) = rview (ren a) (view r u s)"
+  by (cases u) (auto simp: wf_def NOWN_def comp_def split_def apsnd_def map_prod_def option.map_comp cong: if_cong)
+
+lemma rview_sep: "(\<forall>a. rview (ren a) v = rview (ren a) w) \<Longrightarrow> v = w"
+proof (cases v; cases w)
+  fix x y x' y' assume all: "\<forall>a. rview (ren a) v = rview (ren a) w" and v: "v = VPod x y" and w: "w = VPod x' y'"
+  have "x = x'" by (rule ren_sep_opt) (use all v w in simp)
+  moreover have "y = y'" by (rule ren_sep_opt) (use all v w in simp)
+  ultimately show "v = w" using v w by simp
+qed auto
+
+text \<open>For any nonzero contents the pods send, in any order.\<close>
+theorem sep_any_sound:
+  "nvalues r = 2 \<Longrightarrow> 0 < n \<Longrightarrow> \<forall>i < n. sep r u n i ks \<Longrightarrow> \<forall>c \<in> set cs. real r c \<Longrightarrow>
+   view r u (run init (step r) cs) = view r u (run init (step r) (purge flows actor u cs))"
+  unfolding sep_def
+proof (rule sep_any[where rs = rs and rc = rc and real = "real r"])
+  assume nv: "nvalues r = 2"
+  show "\<And>a. rs a init = init" by (simp add: init_def rs_def)
+  show "\<And>a c. real r c \<Longrightarrow> rc a c \<in> set (cmds r)" by (rule rc_cover[OF nv])
+  show "\<And>a s c. wf s \<Longrightarrow> real r c \<Longrightarrow> step r (rs a s) (rc a c) = map_option (rs a) (step r s c)" by (rule edge)
+  show "\<And>s t. wf s \<Longrightarrow> wf t \<Longrightarrow> (\<forall>a. view r u (rs a s) = view r u (rs a t)) \<Longrightarrow> view r u s = view r u t"
+    using view_rs rview_sep by metis
+qed auto
 
 end

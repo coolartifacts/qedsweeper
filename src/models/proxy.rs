@@ -101,7 +101,8 @@ impl Proxy {
 
     /// Version 3.
     pub fn fixed_rate() -> Self {
-        Proxy { fixed_rate: true, ..Self::fresh_pseudonyms() }
+        // Two contents stand for all nonzero ones (isabelle/models/Proxy.thy, sep_any_sound).
+        Proxy { fixed_rate: true, values: 2, ..Self::fresh_pseudonyms() }
     }
 
     /// For the secrecy check (with two values): the second run gives X's messages the other value.

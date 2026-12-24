@@ -5,7 +5,7 @@
 //! code is not trusted: if it writes a state wrongly, the checker cannot read it back to the
 //! same state and rejects the list.
 
-use crate::models::{dma, dynvm, groups, irq, joining, lifecycle, proxy, sriov, vmid, vtimer};
+use crate::models::{dma, dynvm, dynvm_slot, groups, irq, joining, lifecycle, proxy, sriov, vmid, vtimer};
 use crate::{explore, Limits, Model};
 use std::fmt::Write;
 
@@ -232,6 +232,24 @@ impl Digits for dynvm::DynVm {
             d.extend(a.iter().map(some));
         }
         d.extend(s.grow_fail.map(b));
+    }
+}
+
+fn slot_digits(l: &dynvm_slot::Ls, d: &mut Vec<u8>) {
+    d.push(l.own);
+    d.extend(l.fs);
+    d.extend(l.cont);
+    for x in [&l.bas, &l.vio, &l.grw, &l.mgr, &l.nmp] {
+        d.push(some(x));
+    }
+    d.push(b(l.gf));
+}
+
+impl Digits for dynvm_slot::Slot {
+    fn digits(&self, p: &dynvm_slot::Lp, d: &mut Vec<u8>) {
+        slot_digits(&p.l1, d);
+        slot_digits(&p.l2, d);
+        d.push(b(p.eq));
     }
 }
 

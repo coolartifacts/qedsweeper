@@ -31,7 +31,7 @@ Many results are about **separation**: nothing a pod (or VM) can see depends on 
 ### What is not covered
 
 - The models are small, exact copies of the design, not the real code. Faithfulness to the code still needs its own proof.
-- Sizes are fixed for each run (for example 2 pods with 3 page slots each). A proof that small sizes suffice ("cutoff") is open.
+- Sizes are fixed for each run (for example 2 pods with 3 page slots each). For DMA and for VMs created at runtime there is a proof that the small size suffices: the results hold for any number of pods, slots and owners. For the other models this is open.
 - Timing is outside the models, except where noted ("was I interrupted during my turn?").
 
 ## 2. VM manager: memory pages
@@ -61,7 +61,7 @@ Many results are about **separation**: nothing a pod (or VM) can see depends on 
 
 **The component.** Pods A and B and the driver VM D take turns on one core. Each has a virtual timer, the kernel's mask for the timer interrupt, and registers holding interrupts for the guest; D also owns a device. A VM may notice whether the kernel ran during its turn.
 
-**Proven:** with the kernel's three save-and-restore rules and the design rule "device interrupts only while their VM runs", no VM can see anything of another VM's actions: 1,298,025 pairs of runs, all VMs observing, checker accepted (timer values 1 and 2).
+**Proven:** with the kernel's three save-and-restore rules and the design rule "device interrupts only while their VM runs", no VM can see anything of another VM's actions: 1,298,025 pairs of runs, all VMs observing, checker accepted (timer values 1 and 2, which stand for every nonzero value: `Irq.sep_any_sound`).
 
 **Attacks found when a rule is left out** (each rule was found in the seL4 source, commit `6afa59f`, except the last):
 

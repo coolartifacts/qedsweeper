@@ -163,7 +163,8 @@ impl Model for Irq {
                 self.switch(&mut t, v);
             }
             Cmd::SetTimer(v, x) => {
-                if s.running != v || s.hw.timer == x {
+                // Setting the value the timer already has leaves the state as it is.
+                if s.running != v {
                     return None;
                 }
                 t.hw.timer = x;
